@@ -81,3 +81,23 @@ On the server:
 2. Pull the release and run `.\.venv314_new\Scripts\python.exe manage.py migrate` as Administrator.
 3. Build the frontend (`npm ci` and `npm run build`) and deploy `frontend/dist` while preserving IIS read permissions.
 4. Restart `HB-expenses-api` and ensure at least one active `REVIEWER` is assigned to the `FinCon` department in User management.
+
+## Super Admin & Stealth Final Approver update (2026-12-14)
+
+Adds two roles:
+- **`SUPERADMIN`** (*Super Admin*): Full administrator privileges plus visibility over the complete workflow (including `PENDING_FINAL_APPROVAL` and Final Approver activity) and exclusive permission to create/edit/deactivate `FINAL_APPROVER` and `ADMIN` accounts.
+- **`FINAL_APPROVER`** (*Final Approver*, stealth): Optional second approval stage (`PENDING_FINAL_APPROVAL` -> `APPROVED`) after the regular `APPROVER`. If an active `FINAL_APPROVER` exists in the organization, expenses approved by the regular `APPROVER` move privately to `PENDING_FINAL_APPROVAL` until the `FINAL_APPROVER` permanently approves, returns, or rejects them. Non-privileged roles (`REQUESTER`, `REVIEWER`, `APPROVER`, `ADMIN`) and the approved print/PDF slip only see `Awaiting approval` -> `Approved` with the regular `APPROVER`'s signature.
+
+Adds migrations `accounts.0014_remove_user_valid_expense_user_role_alter_user_role_and_more` and `expenses.0015_expense_assigned_final_approver_and_more`.
+
+On the server:
+1. Back up the database in SSMS and stop `HB-expenses-api` (`Stop-Service -Name "HB-expenses-api"`).
+2. Pull the release (`git pull origin main`) and run `.\.venv314_new\Scripts\python.exe manage.py migrate` as Administrator.
+3. Build the frontend (`cd frontend; npm ci; npm run build`) and ensure IIS retains read access to `frontend/dist`.
+4. Create your initial Super Admin account via CLI:
+   ```powershell
+   cd C:\Users\Administrator\HomebaseExpenses\backend
+   .\.venv314_new\Scripts\python.exe manage.py create_superadmin --username superadmin --email superadmin@homebasemortgagebank.com
+   ```
+   (Or pass `--promote --username <existing_username>` to promote an existing account.)
+5. Restart `HB-expenses-api` (`Start-Service -Name "HB-expenses-api"`). Sign in as Super Admin to create the stealth `FINAL_APPROVER` user when ready.

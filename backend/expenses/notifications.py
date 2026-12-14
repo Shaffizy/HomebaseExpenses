@@ -78,6 +78,7 @@ def notify_next_role(expense):
         ExpenseStatus.IN_REVIEW,
         ExpenseStatus.IN_FINCON_REVIEW,
         ExpenseStatus.SUBMITTED,
+        ExpenseStatus.PENDING_FINAL_APPROVAL,
         ExpenseStatus.APPROVED,
         ExpenseStatus.RETURNED,
         ExpenseStatus.REJECTED,
@@ -91,10 +92,12 @@ def notify_next_role(expense):
         logger.error("Invalid notification routing for expense %s", expense.pk)
         return
     reviewer = expense.assigned_reviewer
+    final_approver = expense.assigned_final_approver
     in_dept_review = expense.status == ExpenseStatus.IN_REVIEW
     in_fincon_review = expense.status == ExpenseStatus.IN_FINCON_REVIEW
+    in_final_approval = expense.status == ExpenseStatus.PENDING_FINAL_APPROVAL
     in_review = in_dept_review or in_fincon_review
-    recipient_owner = reviewer if in_review else approver
+    recipient_owner = final_approver if in_final_approval else (reviewer if in_review else approver)
     if in_dept_review and (
         reviewer is None
         or not reviewer.is_active
@@ -114,7 +117,19 @@ def notify_next_role(expense):
     ):
         logger.error("Invalid FinCon reviewer routing for expense %s", expense.pk)
         return
-    stage = "FinCon review" if in_fincon_review else ("review" if in_dept_review else "approval")
+    if in_final_approval and (
+        final_approver is None
+        or not final_approver.is_active
+        or final_approver.role != Role.FINAL_APPROVER
+        or final_approver.organization_id != expense.organization_id
+    ):
+        logger.error("Invalid final approver routing for expense %s", expense.pk)
+        return
+    stage = (
+        "final approval"
+        if in_final_approval
+        else ("FinCon review" if in_fincon_review else ("review" if in_dept_review else "approval"))
+    )
     has_wht = bool(expense.wht_classification)
     net_val = expense.total - (expense.wht_amount or 0)
     context = {
@@ -137,8 +152,18 @@ def notify_next_role(expense):
     }
     # Separate messages keep recipients private and allow one delivery to fail
     # without preventing the other recipient's notification.
-    submitted = expense.status in (ExpenseStatus.IN_REVIEW, ExpenseStatus.IN_FINCON_REVIEW, ExpenseStatus.SUBMITTED)
-    recipients = ((requester, True), (recipient_owner, False)) if submitted else ((requester, False),)
+    submitted = expense.status in (
+        ExpenseStatus.IN_REVIEW,
+        ExpenseStatus.IN_FINCON_REVIEW,
+        ExpenseStatus.SUBMITTED,
+        ExpenseStatus.PENDING_FINAL_APPROVAL,
+    )
+    if in_final_approval:
+        recipients = ((final_approver, False),)
+    elif submitted:
+        recipients = ((requester, True), (recipient_owner, False))
+    else:
+        recipients = ((requester, False),)
     for recipient, confirmation in recipients:
         address = recipient.email
         if not address:

@@ -7,6 +7,7 @@ import { StyledSelect } from "../components/StyledSelect";
 import { ErrorState, Modal, PageHeader, Spinner } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import * as adminApi from "../lib/adminApi";
+import { ROLE_LABELS, isAdminRole } from "../lib/types";
 import { ExpenseCategoriesAdmin } from "../components/ExpenseCategoriesAdmin";
 
 const emptyForm = { username: "", email: "", first_name: "", last_name: "", role: "REQUESTER", department: "", password: "", is_active: true };
@@ -19,7 +20,9 @@ export function AdminPage() {
   const [form, setForm] = useState(null);
   const [editing, setEditing] = useState(null);
   const [target, setTarget] = useState(null);
-  const users = useQuery({ queryKey: ["users", user?.organization.id], enabled: user?.role === "ADMIN", queryFn: () => adminApi.listUsers(user.organization.id) });
+  const isAdmin = isAdminRole(user?.role);
+  const isSuperAdmin = user?.role === "SUPERADMIN";
+  const users = useQuery({ queryKey: ["users", user?.organization.id], enabled: isAdmin, queryFn: () => adminApi.listUsers(user.organization.id) });
   const options = useQuery({ queryKey: ["expense-options"], queryFn: async () => (await api.get("/expenses/options/")).data });
   const refresh = () => client.invalidateQueries({ queryKey: ["users"] });
   const save = useMutation({
@@ -32,16 +35,33 @@ export function AdminPage() {
     onSuccess: () => { toast.success("User deactivated"); setTarget(null); refresh(); },
     onError: (error) => toast.error(errorMessage(error)),
   });
-  if (user?.role !== "ADMIN") return <ErrorState message="Only administrators can manage users." />;
+  if (!isAdmin) return <ErrorState message="Only administrators can manage users." />;
   if (params.get("section") === "categories") return <ExpenseCategoriesAdmin/>;
   const hasApprover = users.data?.some((person) => person.role === "APPROVER" && person.is_active && person.id !== editing?.id);
-  const roles = editing?.role === "ADMIN" ? [{ value: "ADMIN", label: "Admin" }] : [{ value: "REQUESTER", label: "Requester" }, { value: "REVIEWER", label: "Reviewer" }, ...(!hasApprover || editing?.role === "APPROVER" ? [{ value: "APPROVER", label: "Approver" }] : [])];
+  const hasFinalApprover = users.data?.some((person) => person.role === "FINAL_APPROVER" && person.is_active && person.id !== editing?.id);
+  const roles = isSuperAdmin
+    ? (editing?.role === "SUPERADMIN"
+        ? [{ value: "SUPERADMIN", label: "Super Admin" }]
+        : [
+            { value: "REQUESTER", label: "Requester" },
+            { value: "REVIEWER", label: "Reviewer" },
+            ...(!hasApprover || editing?.role === "APPROVER" ? [{ value: "APPROVER", label: "Approver" }] : []),
+            ...(!hasFinalApprover || editing?.role === "FINAL_APPROVER" ? [{ value: "FINAL_APPROVER", label: "Final Approver" }] : []),
+            { value: "ADMIN", label: "Admin" },
+          ])
+    : (editing?.role === "ADMIN"
+        ? [{ value: "ADMIN", label: "Admin" }]
+        : [
+            { value: "REQUESTER", label: "Requester" },
+            { value: "REVIEWER", label: "Reviewer" },
+            ...(!hasApprover || editing?.role === "APPROVER" ? [{ value: "APPROVER", label: "Approver" }] : []),
+          ]);
   return <div>
     <PageHeader title="User management" actions={<button type="button" onClick={() => { setEditing(null); setForm({ ...emptyForm }); }} className="rounded-lg bg-[var(--color-ink)] px-4 py-2 text-sm font-semibold text-white">Register user</button>} />
     {users.isLoading ? <Spinner /> : users.isError ? <ErrorState message={errorMessage(users.error)} onRetry={() => users.refetch()} /> : <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead><tr className="border-b"><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">Department</th><th className="p-3">Status</th><th className="p-3">Actions</th></tr></thead>
-      <tbody>{users.data?.map((person) => <tr key={person.id} className="border-b border-[var(--color-line)]"><td className="p-3">{person.name}</td><td className="p-3">{person.email}</td><td className="p-3">{person.role}</td><td className="p-3">{["APPROVER", "ADMIN"].includes(person.role) ? "—" : (person.department || "Not assigned")}</td><td className="p-3">{person.is_active ? "Active" : "Inactive"}</td><td className="p-3"><div className="flex gap-2">
-        <button type="button" onClick={() => { setEditing(person); setForm({ username: person.username, password: "", email: person.email, first_name: person.first_name, last_name: person.last_name, role: person.role, department: ["APPROVER", "ADMIN"].includes(person.role) ? "" : (person.department ?? ""), is_active: person.is_active }); }} className="rounded-lg border px-3 py-1">Edit</button>
+      <tbody>{users.data?.map((person) => <tr key={person.id} className="border-b border-[var(--color-line)]"><td className="p-3">{person.name}</td><td className="p-3">{person.email}</td><td className="p-3">{ROLE_LABELS[person.role] ?? person.role}</td><td className="p-3">{["APPROVER", "FINAL_APPROVER", "ADMIN", "SUPERADMIN"].includes(person.role) ? "—" : (person.department || "Not assigned")}</td><td className="p-3">{person.is_active ? "Active" : "Inactive"}</td><td className="p-3"><div className="flex gap-2">
+        <button type="button" onClick={() => { setEditing(person); setForm({ username: person.username, password: "", email: person.email, first_name: person.first_name, last_name: person.last_name, role: person.role, department: ["APPROVER", "FINAL_APPROVER", "ADMIN", "SUPERADMIN"].includes(person.role) ? "" : (person.department ?? ""), is_active: person.is_active }); }} className="rounded-lg border px-3 py-1">Edit</button>
         <button type="button" disabled={person.id === user.id || !person.is_active} onClick={() => setTarget(person)} className="rounded-lg border px-3 py-1 text-red-700 disabled:opacity-40">Deactivate</button>
       </div></td></tr>)}</tbody>
     </table></div>}
@@ -56,7 +76,7 @@ export function AdminPage() {
           </div>
           <div>
             <span className="mb-1.5 block text-sm font-semibold">Role</span>
-            <StyledSelect label="Role" value={form.role} onChange={(role) => setForm({ ...form, role, department: ["APPROVER", "ADMIN"].includes(role) ? "" : form.department })} options={roles} />
+            <StyledSelect label="Role" value={form.role} onChange={(role) => setForm({ ...form, role, department: ["APPROVER", "FINAL_APPROVER", "ADMIN", "SUPERADMIN"].includes(role) ? "" : form.department })} options={roles} />
           </div>
           {["REQUESTER", "REVIEWER"].includes(form.role) && <div>
             <span className="mb-1.5 block text-sm font-semibold">Department</span>

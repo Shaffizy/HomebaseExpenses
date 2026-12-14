@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { Card, ErrorState, PageHeader, Spinner, StatusBadge, formatMoney } from "../components/ui";
 import { errorMessage, listExpenses } from "../lib/api";
-import { ALL_STATUSES, STATUS_LABELS } from "../lib/types";
+import { STATUS_LABELS, isAdminRole, statusesForRole } from "../lib/types";
 function actionStatusesFor(role) {
     switch (role) {
         case "REQUESTER":
@@ -13,6 +13,8 @@ function actionStatusesFor(role) {
             return ["IN_REVIEW", "IN_FINCON_REVIEW", "DRAFT", "RETURNED"];
         case "APPROVER":
             return ["SUBMITTED"];
+        case "FINAL_APPROVER":
+            return ["PENDING_FINAL_APPROVAL"];
         default:
             return [];
     }
@@ -21,13 +23,16 @@ const ACTION_LIST_LABEL = {
     REQUESTER: "Your drafts & returns",
     REVIEWER: "Your reviews, drafts and returns",
     APPROVER: "Waiting for your approval",
+    FINAL_APPROVER: "Waiting for your final approval",
     ADMIN: "All active expenses",
+    SUPERADMIN: "All active expenses",
 };
 const STATUS_ACCENT = {
     DRAFT: "bg-[#a3a3a3]",
     IN_REVIEW: "bg-[#e0e7ff] text-[#3730a3]",
     IN_FINCON_REVIEW: "bg-[#a855f7]",
     SUBMITTED: "bg-[#60a5fa]",
+    PENDING_FINAL_APPROVAL: "bg-[#4f46e5]",
     APPROVED: "bg-[#4ade80]",
     RETURNED: "bg-[#fbbf24]",
     REJECTED: "bg-[#f87171]",
@@ -36,8 +41,9 @@ const STATUS_ACCENT = {
 export function DashboardPage() {
     const { user } = useAuth();
     const [today] = useState(() => new Date().toLocaleDateString());
+    const statuses = statusesForRole(user?.role);
     const countResults = useQueries({
-        queries: ALL_STATUSES.map((status) => ({
+        queries: statuses.map((status) => ({
             queryKey: ["expenses", "count", status],
             queryFn: () => listExpenses({ status, page: 1 }),
             staleTime: 30_000,
@@ -48,15 +54,16 @@ export function DashboardPage() {
         queryKey: ["expenses", "needs-action", user?.role],
         queryFn: async () => {
             const pages = await Promise.all(actionStatuses.map((status) => listExpenses({ status, page: 1 })));
-            return pages.flatMap((page) => page.results);
+            const items = pages.flatMap((page) => page.results);
+            return user?.role === "APPROVER" ? items.filter((item) => item.can_act !== false) : items;
         },
         enabled: actionStatuses.length > 0,
     });
     const countsLoading = countResults.some((q) => q.isLoading);
     const countsError = countResults.find((q) => q.isError);
     return (<div>
-      <PageHeader title="Dashboard" subtitle={user?.role === "ADMIN"
-            ? "Admin view — workflow overview for your organization."
+      <PageHeader title="Dashboard" subtitle={isAdminRole(user?.role)
+            ? `${user?.role === "SUPERADMIN" ? "Super Admin" : "Admin"} view — workflow overview for your organization.`
             : `Good to see you, ${user?.name ?? ""}. Here is what needs you.`}/>
 
       {/* strip */}
@@ -74,8 +81,8 @@ export function DashboardPage() {
             <Spinner className="h-8 w-8"/>
           </div>) : countsError ? (<div className="p-5">
             <ErrorState message={errorMessage(countsError.error)} onRetry={() => countResults.forEach((q) => q.refetch())}/>
-          </div>) : (<div className="grid grid-cols-2 divide-x divide-y divide-[var(--color-line)] sm:grid-cols-4 lg:grid-cols-8">
-            {ALL_STATUSES.map((status, index) => (<div key={status} className="flex flex-col justify-between bg-white px-3 py-3.5">
+          </div>) : (<div className={`grid grid-cols-2 divide-x divide-y divide-[var(--color-line)] sm:grid-cols-4 ${statuses.length === 9 ? "lg:grid-cols-9" : "lg:grid-cols-8"}`}>
+            {statuses.map((status, index) => (<div key={status} className="flex flex-col justify-between bg-white px-3 py-3.5">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_ACCENT[status] ?? "bg-black/20"}`}/>
                   <span className="truncate text-[10px] font-bold uppercase tracking-normal text-black/55" title={STATUS_LABELS[status]}>

@@ -126,6 +126,44 @@ class ExpenseSerializer(serializers.ModelSerializer):
     assigned_approver_name = serializers.CharField(
         source="assigned_approver.name", read_only=True, default=None
     )
+    assigned_final_approver = serializers.PrimaryKeyRelatedField(read_only=True)
+    assigned_final_approver_name = serializers.CharField(
+        source="assigned_final_approver.name", read_only=True, default=None
+    )
+    final_approved_by = serializers.PrimaryKeyRelatedField(read_only=True)
+    final_approved_by_name = serializers.CharField(
+        source="final_approved_by.name", read_only=True, default=None
+    )
+    final_approved_at = serializers.DateTimeField(read_only=True)
+    can_act = serializers.SerializerMethodField()
+
+    def get_can_act(self, expense):
+        from .services import can_user_act
+        request = self.context.get("request")
+        return can_user_act(getattr(request, "user", None), expense)
+
+    def to_representation(self, instance):
+        from .services import can_see_final_approver
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not can_see_final_approver(user):
+            for field in (
+                "assigned_final_approver",
+                "assigned_final_approver_name",
+                "final_approved_by",
+                "final_approved_by_name",
+                "final_approved_at",
+            ):
+                data.pop(field, None)
+            if instance.status == ExpenseStatus.PENDING_FINAL_APPROVAL:
+                data["status"] = ExpenseStatus.SUBMITTED
+                data["approved_by"] = None
+                data["approved_by_name"] = None
+                data["approved_at"] = None
+                if "approved_signature_data" in data:
+                    data["approved_signature_data"] = ""
+        return data
 
     def get_wht_classification_label(self, expense):
         return expense.get_wht_classification_display() if expense.wht_classification else ""
@@ -167,6 +205,8 @@ class ExpenseSerializer(serializers.ModelSerializer):
             "fincon_reviewed_at",
             "assigned_approver",
             "assigned_approver_name",
+            "assigned_final_approver",
+            "assigned_final_approver_name",
             "created_by",
             "created_at",
             "updated_at",
@@ -174,6 +214,10 @@ class ExpenseSerializer(serializers.ModelSerializer):
             "approved_by_name",
             "approved_at",
             "approved_signature_data",
+            "final_approved_by",
+            "final_approved_by_name",
+            "final_approved_at",
+            "can_act",
         ]
         read_only_fields = [
             "id",
@@ -190,6 +234,8 @@ class ExpenseSerializer(serializers.ModelSerializer):
             "reviewed_by_name",
             "fincon_reviewed_by_name",
             "assigned_approver_name",
+            "assigned_final_approver_name",
+            "final_approved_by_name",
             "created_at",
             "updated_at",
         ]
@@ -235,6 +281,16 @@ class ExpenseSerializer(serializers.ModelSerializer):
 
 class CommentSerializer(serializers.ModelSerializer):
     author_name = serializers.CharField(source="author.name", read_only=True)
+
+    def to_representation(self, instance):
+        from .services import can_see_final_approver
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not can_see_final_approver(user) and instance.author_id and instance.author.role == Role.FINAL_APPROVER:
+            data["author"] = None
+            data["author_name"] = "Approval Review"
+        return data
 
     class Meta:
         model = Comment

@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { LockKeyhole } from "lucide-react";
 import toast from "../lib/notifications";
 import { useAuth } from "../auth/AuthContext";
+import { isAdminRole } from "../lib/types";
 import { api, errorMessage, fieldErrors } from "../lib/api";
 import { PageHeader } from "../components/ui";
 import { SignatureSettings } from "../components/SignatureSettings";
@@ -12,7 +13,7 @@ import { EmailDeliverySettings } from "../components/EmailDeliverySettings";
 export function SettingsPage() {
   const { user, logout } = useAuth();
   const [params] = useSearchParams();
-  const section = user?.role === "ADMIN" && params.get("section") === "email" ? "email" : user?.role === "APPROVER" && params.get("section") === "signature" ? "signature" : "password";
+  const section = isAdminRole(user?.role) && params.get("section") === "email" ? "email" : user?.role === "APPROVER" && params.get("section") === "signature" ? "signature" : "password";
   const navigate = useNavigate();
   const cache = useQueryClient();
   const [form, setForm] = useState({ current_password: "", new_password: "", confirm_password: "" });

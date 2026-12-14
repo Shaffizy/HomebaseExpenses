@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { LayoutDashboard, Receipt, Settings, Users, Menu, X, LogOut, ChevronDown, LockKeyhole, PenLine, Tags, Mail } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
+import { ROLE_LABELS, isAdminRole } from "../lib/types";
 
 function SidebarGroup({ label, icon: Icon, path, items, onNavigate }) {
   const location = useLocation();
@@ -36,7 +37,7 @@ export function Layout() {
         <img src="/homebase-logo.png" alt="Homebase Mortgage Bank" className="h-11 w-[145px] shrink-0 object-contain" />
         <span className="hidden border-l border-[var(--color-line)] pl-4 text-sm font-semibold sm:block">Expenses</span>
       </div>
-      <div className="min-w-0 text-right"><p className="max-w-[140px] truncate text-sm font-semibold">{user?.name}</p><p className="text-[11px] text-black/50">{user?.role}</p></div>
+      <div className="min-w-0 text-right"><p className="max-w-[140px] truncate text-sm font-semibold">{user?.name}</p><p className="text-[11px] text-black/50">{ROLE_LABELS[user?.role] ?? user?.role}</p></div>
     </header>
     {open && <button type="button" aria-label="Close navigation" onClick={() => setOpen(false)} className="fixed inset-0 top-[76px] z-20 bg-black/30 md:hidden" />}
     <aside className={`fixed bottom-0 left-0 top-[76px] z-30 flex w-56 flex-col border-r border-[var(--color-line)] bg-white p-2 ${open ? "flex" : "hidden"} md:flex`}>
@@ -44,10 +45,10 @@ export function Layout() {
         {navigation.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} onClick={() => setOpen(false)} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold ${isActive ? "bg-red-50 text-[var(--color-rust)]" : "text-black/60 hover:bg-gray-50"}`}><Icon size={18}/>{label}</NavLink>)}
         <SidebarGroup label="Settings" icon={Settings} path="/settings" onNavigate={() => setOpen(false)} items={[
           { to: "/settings?section=password", section: "password", label: "Change Password", icon: LockKeyhole },
-          ...(user?.role === "ADMIN" ? [{ to: "/settings?section=email", section: "email", label: "Email Notifications", icon: Mail }] : []),
+          ...(isAdminRole(user?.role) ? [{ to: "/settings?section=email", section: "email", label: "Email Notifications", icon: Mail }] : []),
           ...(user?.role === "APPROVER" ? [{ to: "/settings?section=signature", section: "signature", label: "Signature", icon: PenLine }] : []),
         ]}/>
-        {user?.role === "ADMIN" && <SidebarGroup label="Users" icon={Users} path="/admin" onNavigate={() => setOpen(false)} items={[
+        {isAdminRole(user?.role) && <SidebarGroup label="Users" icon={Users} path="/admin" onNavigate={() => setOpen(false)} items={[
           { to: "/admin?section=users", section: "users", label: "Manage Users", icon: Users },
           { to: "/admin?section=categories", section: "categories", label: "Categories", icon: Tags },
         ]}/>}

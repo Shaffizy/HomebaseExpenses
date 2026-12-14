@@ -1,5 +1,5 @@
 from django.contrib import admin
-from accounts.models import Role
+from accounts.models import ADMIN_ROLES
 from .models import Expense, ExpenseItem, ExpenseCategory
 
 @admin.register(ExpenseCategory)
@@ -14,9 +14,9 @@ class ExpenseCategoryAdmin(admin.ModelAdmin):
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
     def has_add_permission(self, request):
-        return request.user.role == Role.ADMIN and super().has_add_permission(request)
+        return request.user.role in ADMIN_ROLES and super().has_add_permission(request)
     def has_change_permission(self, request, obj=None):
-        return request.user.role == Role.ADMIN and super().has_change_permission(request, obj)
+        return request.user.role in ADMIN_ROLES and super().has_change_permission(request, obj)
     def delete_model(self, request, obj):
         obj.is_active = False
         obj.save(update_fields=["is_active"])

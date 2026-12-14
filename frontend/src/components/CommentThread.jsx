@@ -13,7 +13,8 @@ export function canComment(user, expense) {
             (expense.status === "IN_REVIEW" && user.department === expense.department) ||
             (expense.status === "IN_FINCON_REVIEW" && user.department === "FinCon")
         )) ||
-        (user.role === "APPROVER" && expense.status === "SUBMITTED");
+        (user.role === "APPROVER" && expense.status === "SUBMITTED" && expense.can_act !== false) ||
+        (user.role === "FINAL_APPROVER" && expense.status === "PENDING_FINAL_APPROVAL" && expense.can_act !== false);
 }
 export function CommentThread({ expense }) {
     const { user } = useAuth();

@@ -24,6 +24,10 @@ function validationMessage(value) {
     [/this field is required|may not be blank|may not be null|must not be blank/i, "This field is required."],
     [/already exists|must be unique|username conflict/i, "This value is already in use."],
     [/only one active approver|there can be only one active approver|active approver already exists/i, "An active approver already exists. Update the existing account instead."],
+    [/only one active final approver|there can be only one active final approver|active final approver already exists/i, "An active final approver already exists. Update the existing account instead."],
+    [/super administrator privileges/i, "Super administrator privileges cannot be granted through this form."],
+    [/only a super administrator can assign a final approver/i, "Only a super administrator can assign a final approver."],
+    [/only a super administrator can manage this account/i, "Only a super administrator can manage this account."],
     [/no active approver/i, "Ask an administrator to assign an approver before submitting."],
     [/no active fincon reviewer/i, "Ask an administrator to assign a FinCon reviewer before continuing."],
     [/no active reviewer.*department/i, "Ask an administrator to assign a reviewer for your department before submitting."],
@@ -45,7 +49,7 @@ function validationMessage(value) {
     [/preview only|nothing reaches an inbox/i, "Email is in preview mode. Set up a sender to test delivery."],
     [/test could not be confirmed|test was not confirmed/i, "We couldn't confirm the test email. Check the sender settings before retrying."],
     [/cannot remove your own administrator/i, "You can't remove your own administrator access."],
-    [/cannot close|cannot .*expense in/i, "This action isn't available for the expense's current status. Refresh the page."],
+    [/cannot close|cannot .*expense in|not available for this expense right now/i, "This action isn't available for the expense's current status. Refresh the page."],
   ];
   return rules.find(([pattern]) => pattern.test(value))?.[1] ?? null;
 }

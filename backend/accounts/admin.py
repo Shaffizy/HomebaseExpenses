@@ -34,3 +34,9 @@ class UserAdmin(BaseUserAdmin):
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
         ("Org", {"fields": ("organization", "role")}),
     )
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        if request.user.role != Role.SUPERADMIN:
+            queryset = queryset.exclude(role__in=[Role.FINAL_APPROVER, Role.SUPERADMIN])
+        return queryset

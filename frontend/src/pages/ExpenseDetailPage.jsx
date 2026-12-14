@@ -13,7 +13,7 @@ import { HistoryList } from "../components/HistoryList";
 import { StatusTimeline } from "../components/StatusTimeline";
 import { Card, ErrorState, PageHeader, Spinner, formatMoney, } from "../components/ui";
 import { errorMessage, getExpense, getHistory, submitExpense, updateExpense } from "../lib/api";
-import { EDITABLE_STATUSES } from "../lib/types";
+import { EDITABLE_STATUSES, canSeeFinalApprover } from "../lib/types";
 export function ExpenseDetailPage() {
     const { id } = useParams();
     const { user } = useAuth();
@@ -153,6 +153,20 @@ export function ExpenseDetailPage() {
                   <div>
                     <dt className="font-mono text-[11px] font-bold uppercase tracking-normal text-black/40">FinCon Reviewer</dt>
                     <dd className="mt-1 text-sm font-semibold text-[var(--color-ink)]">{expense.fincon_reviewed_by_name}</dd>
+                  </div>
+                )}
+                {canSeeFinalApprover(user?.role) && expense.approved_by_name && (
+                  <div>
+                    <dt className="font-mono text-[11px] font-bold uppercase tracking-normal text-black/40">Approver</dt>
+                    <dd className="mt-1 text-sm font-semibold text-[var(--color-ink)]">{expense.approved_by_name}</dd>
+                  </div>
+                )}
+                {canSeeFinalApprover(user?.role) && (expense.final_approved_by_name || (expense.status === "PENDING_FINAL_APPROVAL" && expense.assigned_final_approver_name)) && (
+                  <div>
+                    <dt className="font-mono text-[11px] font-bold uppercase tracking-normal text-black/40">Final Approver</dt>
+                    <dd className="mt-1 text-sm font-semibold text-[var(--color-ink)]">
+                      {expense.final_approved_by_name ?? expense.assigned_final_approver_name}
+                    </dd>
                   </div>
                 )}
                 <div>

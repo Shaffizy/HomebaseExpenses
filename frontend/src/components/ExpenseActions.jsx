@@ -17,6 +17,13 @@ const ACTIONS = {
         style: "bg-[var(--color-moss)] hover:bg-[#16563d] text-white",
         needsComment: false,
     },
+    finalApprove: {
+        key: "approve",
+        label: "Final Approve ✓",
+        confirmTitle: "Permanent final approval",
+        style: "bg-[var(--color-moss)] hover:bg-[#16563d] text-white",
+        needsComment: false,
+    },
     return: {
         key: "return",
         label: "Return",
@@ -39,7 +46,8 @@ const SUCCESS_MESSAGES = {
     return: "Expense returned to the requester",
     reject: "Expense rejected",
 };
-export function availableActions(role, status, isOwner = false) {
+export function availableActions(role, status, isOwner = false, canAct = true) {
+    if (canAct === false) return [];
     if (role === "REVIEWER" && status === "IN_REVIEW") {
         return isOwner ? [] : [ACTIONS.review, ACTIONS.reject, ACTIONS.return];
     }
@@ -48,6 +56,8 @@ export function availableActions(role, status, isOwner = false) {
     }
     if (role === "APPROVER" && status === "SUBMITTED")
         return isOwner ? [] : [ACTIONS.approve, ACTIONS.reject, ACTIONS.return];
+    if (role === "FINAL_APPROVER" && status === "PENDING_FINAL_APPROVAL")
+        return isOwner ? [] : [ACTIONS.finalApprove, ACTIONS.reject, ACTIONS.return];
     return [];
 }
 export function ExpenseActions({ expense, role }) {
@@ -98,8 +108,14 @@ export function ExpenseActions({ expense, role }) {
                     return rejectExpense(expense.id, comment);
             }
         },
-        onSuccess: (_data, { action }) => {
-            toast.success(SUCCESS_MESSAGES[action.key]);
+        onSuccess: (data, { action }) => {
+            if (action.key === "approve") {
+                if (role === "FINAL_APPROVER") toast.success("Expense permanently approved");
+                else if (data?.status === "APPROVED") toast.success("Expense approved");
+                else toast.success("Approval recorded");
+            } else {
+                toast.success(SUCCESS_MESSAGES[action.key]);
+            }
             invalidate();
             setPendingAction(null);
             setComment("");
@@ -113,7 +129,7 @@ export function ExpenseActions({ expense, role }) {
             (expense.status === "IN_FINCON_REVIEW" && user?.department === "FinCon")
         )
     );
-    const actions = canActAsReviewer ? availableActions(role, expense.status, isOwner) : [];
+    const actions = canActAsReviewer ? availableActions(role, expense.status, isOwner, expense.can_act) : [];
     const canClose = ["REQUESTER", "REVIEWER"].includes(role) &&
         isOwner &&
         (expense.status === "DRAFT" || expense.status === "RETURNED" || expense.status === "REJECTED");
@@ -174,7 +190,13 @@ export function ExpenseActions({ expense, role }) {
         </button>))}
 
       {createPortal(<Modal open={pendingAction !== null} title={pendingAction?.confirmTitle ?? ""} onClose={() => { if (!mutation.isPending) setPendingAction(null); }}>
-        {pendingAction?.key === "approve" && <p className="text-sm">Approve expense <strong>{expense.expense_number}</strong> as <strong>{user?.name}</strong>?</p>}
+        {pendingAction?.key === "approve" && (
+          <p className="text-sm">
+            {role === "FINAL_APPROVER"
+              ? <>Permanently approve expense <strong>{expense.expense_number}</strong> as <strong>{user?.name}</strong>? This final approval cannot be reversed.</>
+              : <>Approve expense <strong>{expense.expense_number}</strong> as <strong>{user?.name}</strong>?</>}
+          </p>
+        )}
         {pendingAction?.key === "finconReview" && (<div className="space-y-4">
           <p className="text-sm text-black/70">
             Select the Nigeria Withholding Tax (WHT) classification for <strong>{expense.expense_number}</strong> ({expense.category_name}).

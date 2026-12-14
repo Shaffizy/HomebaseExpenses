@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { errorMessage, listExpenses } from "../lib/api";
-import { ALL_STATUSES, STATUS_LABELS } from "../lib/types";
+import { STATUS_LABELS, statusesForRole } from "../lib/types";
 import { StyledSelect } from "../components/StyledSelect";
 import { ExpenseDownload } from "../components/ExpenseDownload";
 import { Card, EmptyState, ErrorState, PageHeader, Spinner, StatusBadge, formatMoney, } from "../components/ui";
@@ -40,7 +40,7 @@ export function ExpensesPage() {
           </span>
           <input value={searchInput} onChange={(e) => { setSearchInput(e.target.value); setPage(1); }} placeholder="Search number, name, department..." className="w-[300px] rounded-full border border-[var(--color-line)] bg-white py-2.5 pl-9 pr-4 text-sm font-medium text-[var(--color-ink)] placeholder:text-black/35 focus:border-[var(--color-rust)] focus:outline-none focus:ring-2 focus:ring-[var(--color-rust)]/15"/>
         </div>
-        <StyledSelect className="w-48 max-w-full" label="Expense status" value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: "", label: "All statuses" }, ...ALL_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))]}/>
+        <StyledSelect className="w-52 max-w-full" label="Expense status" value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: "", label: "All statuses" }, ...statusesForRole(user?.role).map((s) => ({ value: s, label: STATUS_LABELS[s] }))]}/>
       </div>
 
       {query.isLoading ? (<div className="flex justify-center py-20">
@@ -73,7 +73,9 @@ export function ExpensesPage() {
                       </Link>
                     </td>
                     <td className="px-4 py-3.5 text-sm font-medium text-black/70">
-                      {(["IN_REVIEW", "IN_FINCON_REVIEW"].includes(expense.status)
+                      {(expense.status === "PENDING_FINAL_APPROVAL"
+                          ? expense.assigned_final_approver_name
+                          : ["IN_REVIEW", "IN_FINCON_REVIEW"].includes(expense.status)
                           ? expense.assigned_reviewer_name
                           : expense.assigned_approver_name) ?? (<span className="text-black/35">— Default —</span>)}
                     </td>

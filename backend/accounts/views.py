@@ -11,7 +11,7 @@ from rest_framework.throttling import UserRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from .models import Organization
+from .models import Organization, Role
 from .permissions import IsAdmin
 from .serializers import (
     LoginSerializer,
@@ -109,6 +109,13 @@ def me(request):
     return Response(UserSerializer(request.user).data)
 
 
+def _visible_org_users(request_user, organization):
+    queryset = organization.users.all()
+    if request_user.role != Role.SUPERADMIN:
+        queryset = queryset.exclude(role__in=[Role.FINAL_APPROVER, Role.SUPERADMIN])
+    return queryset
+
+
 class OrganizationUsersView(generics.ListAPIView):
     """Users of a given organization, including their role/privileges.
 
@@ -124,7 +131,7 @@ class OrganizationUsersView(generics.ListAPIView):
         organization = get_object_or_404(Organization, pk=self.kwargs["org_id"])
         if organization.id != self.request.user.organization_id:
             return organization.users.none()
-        return organization.users.select_related("organization").order_by("username")
+        return _visible_org_users(self.request.user, organization).select_related("organization").order_by("username")
 
 
 class RegisterUserView(generics.CreateAPIView):
@@ -147,7 +154,7 @@ class UpdateUserView(generics.UpdateAPIView):
     permission_classes = [IsAuthenticated, IsAdmin]
 
     def get_queryset(self):
-        return self.request.user.organization.users.all()
+        return _visible_org_users(self.request.user, self.request.user.organization)
 
 
 class DeleteUserView(generics.DestroyAPIView):
@@ -156,7 +163,7 @@ class DeleteUserView(generics.DestroyAPIView):
     permission_classes = [IsAuthenticated, IsAdmin]
 
     def get_queryset(self):
-        return self.request.user.organization.users.exclude(
+        return _visible_org_users(self.request.user, self.request.user.organization).exclude(
             id=self.request.user.id
         )
 

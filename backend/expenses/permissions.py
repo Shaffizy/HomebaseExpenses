@@ -1,5 +1,5 @@
 from rest_framework.permissions import BasePermission, SAFE_METHODS
-from accounts.models import Role
+from accounts.models import ADMIN_ROLES, Role
 from expenses.models import ExpenseStatus
 
 class ExpenseAccessPermission(BasePermission):
@@ -17,5 +17,5 @@ class CategoryAccessPermission(BasePermission):
     def has_permission(self, request, view):
         return request.method in SAFE_METHODS or (
             request.user.is_authenticated and request.user.is_active
-            and request.user.role == Role.ADMIN and request.user.is_staff
+            and request.user.role in ADMIN_ROLES and request.user.is_staff
         )

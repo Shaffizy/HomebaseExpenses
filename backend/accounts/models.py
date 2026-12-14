@@ -21,7 +21,13 @@ class Role(models.TextChoices):
     REQUESTER = "REQUESTER", "Requester"
     REVIEWER = "REVIEWER", "Reviewer"
     APPROVER = "APPROVER", "Approver"
+    FINAL_APPROVER = "FINAL_APPROVER", "Final Approver"
     ADMIN = "ADMIN", "Admin"
+    SUPERADMIN = "SUPERADMIN", "Super Admin"
+
+
+ADMIN_ROLES = (Role.ADMIN, Role.SUPERADMIN)
+STEALTH_VISIBLE_ROLES = (Role.SUPERADMIN, Role.FINAL_APPROVER)
 
 
 class Organization(models.Model):
@@ -46,14 +52,17 @@ class User(AbstractUser):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["organization"], condition=models.Q(role="APPROVER", is_active=True), name="one_active_approver_per_org"),
-            models.CheckConstraint(condition=models.Q(role__in=["REQUESTER", "REVIEWER", "APPROVER", "ADMIN"]), name="valid_expense_user_role"),
+            models.UniqueConstraint(fields=["organization"], condition=models.Q(role="FINAL_APPROVER", is_active=True), name="one_active_final_approver_per_org"),
+            models.CheckConstraint(condition=models.Q(role__in=["REQUESTER", "REVIEWER", "APPROVER", "FINAL_APPROVER", "ADMIN", "SUPERADMIN"]), name="valid_expense_user_role"),
         ]
 
     def save(self, *args, **kwargs):
-        self.is_staff = self.role == Role.ADMIN
-        if self.role != Role.ADMIN:
+        self.is_staff = self.role in (Role.ADMIN, Role.SUPERADMIN)
+        if self.role == Role.SUPERADMIN:
+            self.is_superuser = True
+        elif self.role != Role.ADMIN:
             self.is_superuser = False
-        if self.role in (Role.APPROVER, Role.ADMIN):
+        if self.role in (Role.APPROVER, Role.FINAL_APPROVER, Role.ADMIN, Role.SUPERADMIN):
             self.department = ""
         if kwargs.get("update_fields") is not None:
             kwargs["update_fields"] = set(kwargs["update_fields"]) | {"is_staff", "is_superuser", "department"}

@@ -19,6 +19,7 @@ class ExpenseStatus(models.TextChoices):
     IN_REVIEW = "IN_REVIEW", "Awaiting review"
     IN_FINCON_REVIEW = "IN_FINCON_REVIEW", "Awaiting FinCon review"
     SUBMITTED = "SUBMITTED", "Awaiting approval"
+    PENDING_FINAL_APPROVAL = "PENDING_FINAL_APPROVAL", "Awaiting final approval"
     APPROVED = "APPROVED", "Approved"
     RETURNED = "RETURNED", "Returned"
     REJECTED = "REJECTED", "Rejected"
@@ -106,7 +107,7 @@ class Expense(models.Model):
     due_date = models.DateField(null=True, blank=True)
     currency = models.CharField(max_length=3, default="NGN")
     status = models.CharField(
-        max_length=20, choices=ExpenseStatus.choices, default=ExpenseStatus.DRAFT
+        max_length=32, choices=ExpenseStatus.choices, default=ExpenseStatus.DRAFT
     )
     assigned_reviewer = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="review_expenses")
     reviewed_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="expenses_reviewed")
@@ -143,6 +144,16 @@ class Expense(models.Model):
         User, on_delete=models.PROTECT, null=True, blank=True, related_name="expense_approvals")
     approved_at = models.DateTimeField(null=True, blank=True)
     approved_signature_data = models.TextField(blank=True, default="", editable=False)
+    assigned_final_approver = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="final_approval_expenses",
+    )
+    final_approved_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True, related_name="expense_final_approvals")
+    final_approved_at = models.DateTimeField(null=True, blank=True)
     total = models.DecimalField(
         max_digits=14,
         decimal_places=2,

@@ -36,14 +36,21 @@ class AccountRules:
         user = self.instance
         role = attrs.get("role", user.role if user else None)
         active = attrs.get("is_active", user.is_active if user else True)
-        if user and user.pk == admin.pk and (role != Role.ADMIN or not active):
+        if user and user.pk == admin.pk and (role != admin.role or not active):
             raise serializers.ValidationError("You cannot remove your own administrator access.")
-        if user and role == Role.ADMIN and user.role != Role.ADMIN:
-            raise serializers.ValidationError({"role": "Administrator privileges are not granted through this form."})
+        if role == Role.SUPERADMIN and (user is None or user.role != Role.SUPERADMIN):
+            raise serializers.ValidationError({"role": "Super administrator privileges are not granted through this form."})
+        if admin.role != Role.SUPERADMIN:
+            if user and user.role in (Role.FINAL_APPROVER, Role.SUPERADMIN):
+                raise serializers.ValidationError({"role": "Only a super administrator can manage this account."})
+            if role == Role.FINAL_APPROVER:
+                raise serializers.ValidationError({"role": "Only a super administrator can assign a final approver."})
+            if role == Role.ADMIN and (user is None or user.role != Role.ADMIN):
+                raise serializers.ValidationError({"role": "Administrator privileges are not granted through this form."})
         department = attrs.get("department", user.department if user else "")
         if role in (Role.REQUESTER, Role.REVIEWER) and department not in Department.values:
             raise serializers.ValidationError({"department": "Assign a department to this requester or reviewer."})
-        if role in (Role.APPROVER, Role.ADMIN):
+        if role in (Role.APPROVER, Role.FINAL_APPROVER, Role.ADMIN, Role.SUPERADMIN):
             attrs["department"] = ""
         if role == Role.APPROVER and active:
             others = User.objects.filter(organization=admin.organization, role=Role.APPROVER, is_active=True)
@@ -51,6 +58,12 @@ class AccountRules:
                 others = others.exclude(pk=user.pk)
             if others.exists():
                 raise serializers.ValidationError({"role": "There can be only one active approver."})
+        if role == Role.FINAL_APPROVER and active:
+            others = User.objects.filter(organization=admin.organization, role=Role.FINAL_APPROVER, is_active=True)
+            if user:
+                others = others.exclude(pk=user.pk)
+            if others.exists():
+                raise serializers.ValidationError({"role": "There can be only one active final approver."})
         if "password" in attrs:
             try:
                 validate_password(attrs["password"], User(username=attrs.get("username", user.username if user else ""), email=attrs.get("email", user.email if user else "")))
@@ -60,7 +73,7 @@ class AccountRules:
 
 class RegisterUserSerializer(AccountRules, serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
-    role = serializers.ChoiceField(choices=[Role.REQUESTER, Role.REVIEWER, Role.APPROVER])
+    role = serializers.ChoiceField(choices=[Role.REQUESTER, Role.REVIEWER, Role.APPROVER, Role.FINAL_APPROVER, Role.ADMIN])
     class Meta:
         model = User
         fields = ["id", "username", "email", "first_name", "last_name", "role", "department", "password", "is_active"]
@@ -73,7 +86,7 @@ class RegisterUserSerializer(AccountRules, serializers.ModelSerializer):
             with transaction.atomic():
                 user.save()
         except IntegrityError:
-            raise serializers.ValidationError("Username conflict or an active approver already exists.")
+            raise serializers.ValidationError("Username conflict or an active approver/final approver already exists.")
         return user
 
 class UserUpdateSerializer(AccountRules, serializers.ModelSerializer):
@@ -95,7 +108,7 @@ class UserUpdateSerializer(AccountRules, serializers.ModelSerializer):
                     password_changed(password, updated)
                 return updated
         except IntegrityError:
-            raise serializers.ValidationError("Username conflict or an active approver already exists.")
+            raise serializers.ValidationError("Username conflict or an active approver/final approver already exists.")
 
 class LoginSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):

@@ -9,7 +9,7 @@ from expenses.services import transition, TransitionError
 def setup(db):
     org = Organization.objects.create(name="Homebase Mortgage Bank")
     users = {}
-    for role in Role.values:
+    for role in [Role.REQUESTER, Role.REVIEWER, Role.APPROVER, Role.ADMIN]:
         users[role] = User.objects.create_user(department="IT", username=role.lower(), email=f"{role.lower()}@example.test", organization=org, role=role, password="Test-Secret-4321!")
     users["FINCON_REVIEWER"] = User.objects.create_user(department="FinCon", username="fincon_reviewer", email="fincon@example.test", organization=org, role=Role.REVIEWER, password="Test-Secret-4321!")
     category = ExpenseCategory.objects.create(organization=org, name="Office supplies", created_by=users["ADMIN"])
