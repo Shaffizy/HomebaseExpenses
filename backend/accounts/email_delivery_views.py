@@ -47,7 +47,7 @@ def delivery_status():
     except (ValidationError, ValueError):
         ready = False
         if mode == "smtp":
-            reason = "Set a valid sender address authorized by your email provider."
+            reason = "Set a valid sender address authorised by your email provider."
     return {"mode": mode, "configured": ready, "sender": settings.DEFAULT_FROM_EMAIL,
             "detail": reason or "Sender settings are configured. Send a test to check provider acceptance."}
 

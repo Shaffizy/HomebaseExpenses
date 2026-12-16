@@ -73,6 +73,8 @@ class ExpenseSerializer(serializers.ModelSerializer):
             self.fields["category"].queryset = ExpenseCategory.objects.filter(organization=request.user.organization, is_active=True)
         if getattr(self.context.get("view"), "action", None) == "list":
             self.fields.pop("approved_signature_data", None)
+            self.fields.pop("requested_signature_data", None)
+            self.fields.pop("reviewed_signature_data", None)
 
     def get_category_name(self, expense):
         return expense.title or (expense.category.name if expense.category_id else "Untitled expense")
@@ -105,6 +107,8 @@ class ExpenseSerializer(serializers.ModelSerializer):
     approved_by_name = serializers.CharField(source="approved_by.name", read_only=True, default=None)
     approved_by = serializers.PrimaryKeyRelatedField(read_only=True)
     approved_at = serializers.DateTimeField(read_only=True)
+    requested_signature_data = serializers.CharField(read_only=True)
+    reviewed_signature_data = serializers.CharField(read_only=True)
     approved_signature_data = serializers.CharField(read_only=True)
     total = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     wht_classification = serializers.CharField(read_only=True)
@@ -210,6 +214,8 @@ class ExpenseSerializer(serializers.ModelSerializer):
             "created_by",
             "created_at",
             "updated_at",
+            "requested_signature_data",
+            "reviewed_signature_data",
             "approved_by",
             "approved_by_name",
             "approved_at",

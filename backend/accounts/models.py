@@ -30,6 +30,20 @@ ADMIN_ROLES = (Role.ADMIN, Role.SUPERADMIN)
 STEALTH_VISIBLE_ROLES = (Role.SUPERADMIN, Role.FINAL_APPROVER)
 
 
+def can_manage_signature(user) -> bool:
+    if not user or not user.is_authenticated or not user.is_active or user.is_staff:
+        return False
+    if user.role == Role.APPROVER:
+        return True
+    return user.role in (Role.REQUESTER, Role.REVIEWER) and user.department != Department.FINCON
+
+
+def can_view_monthly_schedule(user) -> bool:
+    if not user or not user.is_authenticated or not user.is_active:
+        return False
+    return user.role in ADMIN_ROLES or user.department == Department.OPERATION
+
+
 class Organization(models.Model):
     name = models.CharField(max_length=255, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)

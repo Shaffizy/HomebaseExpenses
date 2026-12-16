@@ -22,7 +22,7 @@ export const DEFAULT_WHT_CLASSIFICATIONS = [
   { value: "RATE_2_CONSTRUCTION", label: "2% — Civil Engineering, Building & Infrastructure Development", rate: "2.00" },
   { value: "RATE_5_TECH_ICT", label: "5% — ICT, Software Licensing, Cloud Hosting, IT Consultancy & Managed Services", rate: "5.00" },
   { value: "RATE_5_PROFESSIONAL", label: "5% — Professional, Legal, Accounting, Management Consultancy, Financial & Insurance Services", rate: "5.00" },
-  { value: "RATE_5_SUBCONTRACT_PROPERTY", label: "5% — Specialized Sub-Contracting (Electrical, Plumbing), Property Management & Agro Services", rate: "5.00" },
+  { value: "RATE_5_SUBCONTRACT_PROPERTY", label: "5% — Specialised Sub-Contracting (Electrical, Plumbing), Property Management & Agro Services", rate: "5.00" },
   { value: "RATE_5_COMMERCE_SERVICES", label: "5% — Logistics, Freight, Transport, Advertising, Marketing, Events & Commissions", rate: "5.00" },
   { value: "RATE_5_NON_RESIDENT_INFRA", label: "5% (Non-Resident) — Network Infrastructure, Building & Civil Engineering", rate: "5.00" },
   { value: "RATE_10_RENT_LEASE", label: "10% — Commercial & Residential Property Rent or Lease", rate: "10.00" },

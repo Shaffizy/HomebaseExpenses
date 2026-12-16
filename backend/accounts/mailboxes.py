@@ -143,7 +143,7 @@ def finish_authorization(user, state, code):
         logger.warning("Mailbox connection rejected for user %s (%s): %s", user.pk, attempt.provider, exc)
         raise
     except IntegrityError:
-        raise MailboxError("This mailbox is already connected to another account in your organization.") from None
+        raise MailboxError("This mailbox is already connected to another account in your organisation.") from None
     except Exception as exc:
         logger.warning("Mailbox provider connection failed for user %s (%s), error type %s", user.pk, attempt.provider, type(exc).__name__)
         raise MailboxError("The provider could not verify this connection. Check your account and try again.") from None

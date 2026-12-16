@@ -16,7 +16,7 @@ def evidence_path(instance, filename):
 
 def validate_document(file):
     if not file.size or file.size > settings.EVIDENCE_MAX_BYTES:
-        raise serializers.ValidationError("File must be nonempty and no larger than 10 MB.")
+        raise serializers.ValidationError("File must be non-empty and no larger than 10 MB.")
     signatures = {".pdf": b"%PDF-", ".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff"}
     signature = signatures.get(Path(file.name).suffix.lower())
     header = file.read(8)

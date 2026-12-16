@@ -29,7 +29,7 @@ export function EvidenceInput({ documents, onChange, disabled, onPendingChange }
     };
     const selectFiles = (selected) => {
         if (selected.some((file) => !file.size || file.size > 10 * 1024 * 1024 || !/\.(pdf|png|jpe?g)$/i.test(file.name))) {
-            toast.error("Select nonempty PDF, PNG, or JPEG files up to 10 MB each");
+            toast.error("Select non-empty PDF, PNG, or JPEG files up to 10 MB each");
             return;
         }
         setFiles(selected);

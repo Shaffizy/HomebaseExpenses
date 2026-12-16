@@ -11,7 +11,7 @@ import { EvidenceInput } from "./EvidenceInput";
 import { expenseCategoryOptions, expenseCategoryPayload, categoryParticular } from "../lib/expenseCategorySelection";
 import { lineCostCents, formatCost, overallCostCents } from "../lib/expenseCosts";
 
-const decimal = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter a nonnegative number with up to two decimal places");
+const decimal = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter a non-negative number with up to two decimal places");
 const schema = z.object({
   category: z.string().min(1, "Select a category"),
   department: z.string().min(1, "Select a department"),

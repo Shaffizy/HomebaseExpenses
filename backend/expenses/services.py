@@ -106,10 +106,10 @@ def transition(expense, user, action, comment=None, wht_classification=None):
         raise TransitionError("Only the requester who created this expense can submit it.", 403)
     approver = _resolve_approver(expense)
     if user.role == Role.APPROVER and (approver is None or approver.pk != user.pk):
-        raise TransitionError("Only the organization's active approver can act.", 403)
+        raise TransitionError("Only the organisation's active approver can act.", 403)
     final_approver = _resolve_final_approver(expense)
     if user.role == Role.FINAL_APPROVER and (final_approver is None or final_approver.pk != user.pk):
-        raise TransitionError("Only the organization's active final approver can act.", 403)
+        raise TransitionError("Only the organisation's active final approver can act.", 403)
     if action == "submit":
         if not expense.title or not expense.title.strip():
             raise TransitionError("Select a category and save the expense before submitting.", 400)
@@ -177,8 +177,10 @@ def transition(expense, user, action, comment=None, wht_classification=None):
             fincon_reviewer = _resolve_fincon_reviewer(expense)
             if fincon_reviewer is None:
                 raise TransitionError("No active FinCon reviewer is configured.", 409)
+            reviewer_signer = User.objects.select_for_update().get(pk=user.pk)
             expense.reviewed_by = user
             expense.reviewed_at = timezone.now()
+            expense.reviewed_signature_data = reviewer_signer.signature_data if reviewer_signer.department != Department.FINCON else ""
             expense.assigned_reviewer = fincon_reviewer
             expense.assigned_approver = approver
             next_status = ExpenseStatus.IN_FINCON_REVIEW
@@ -197,9 +199,12 @@ def transition(expense, user, action, comment=None, wht_classification=None):
     expense._actor = user
     expense.status = next_status
     if action == "submit":
+        submitter = User.objects.select_for_update().get(pk=user.pk)
+        expense.requested_signature_data = submitter.signature_data if submitter.department != Department.FINCON else ""
         expense.assigned_reviewer = reviewer
         expense.reviewed_by = None
         expense.reviewed_at = None
+        expense.reviewed_signature_data = ""
         expense.fincon_reviewed_by = None
         expense.fincon_reviewed_at = None
         expense.wht_classification = ""
@@ -245,9 +250,11 @@ def transition(expense, user, action, comment=None, wht_classification=None):
     expense.save(update_fields=[
         "status",
         "updated_at",
+        "requested_signature_data",
         "assigned_reviewer",
         "reviewed_by",
         "reviewed_at",
+        "reviewed_signature_data",
         "fincon_reviewed_by",
         "fincon_reviewed_at",
         "wht_classification",

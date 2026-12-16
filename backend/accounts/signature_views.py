@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.throttling import UserRateThrottle
 
-from .models import Role, User
+from .models import User, can_manage_signature
 from .signatures import SignatureUploadSerializer
 
 
@@ -25,12 +25,12 @@ class SignatureView(APIView):
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
-        self.check_approver(request.user)
+        self.check_eligible(request.user)
 
     @staticmethod
-    def check_approver(user):
-        if user.role != Role.APPROVER or user.is_staff or not user.is_active:
-            raise PermissionDenied("Only approvers can manage their own signature.")
+    def check_eligible(user):
+        if not can_manage_signature(user):
+            raise PermissionDenied("Only authorised requesters, departmental reviewers, and approvers (excluding FinCon) can manage their own signature.")
 
     def get(self, request):
         return Response({"signature_data": request.user.signature_data})
@@ -38,7 +38,7 @@ class SignatureView(APIView):
     @transaction.atomic
     def post(self, request):
         user = User.objects.select_for_update().get(pk=request.user.pk)
-        self.check_approver(user)
+        self.check_eligible(user)
         serializer = SignatureUploadSerializer(data=request.data, context={"user": user})
         serializer.is_valid(raise_exception=True)
         user.signature_data = serializer.validated_data["file"]
@@ -48,7 +48,7 @@ class SignatureView(APIView):
     @transaction.atomic
     def delete(self, request):
         user = User.objects.select_for_update().get(pk=request.user.pk)
-        self.check_approver(user)
+        self.check_eligible(user)
         password = request.data.get("current_password", "")
         if not isinstance(password, str) or not user.check_password(password):
             raise serializers.ValidationError({"current_password": "Current password is incorrect."})

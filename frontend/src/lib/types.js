@@ -48,3 +48,12 @@ export function canSeeFinalApprover(role) {
 export function statusesForRole(role) {
     return canSeeFinalApprover(role) ? ALL_STATUSES_WITH_FINAL : ALL_STATUSES;
 }
+export function canManageSignature(user) {
+    if (!user) return false;
+    if (user.role === "APPROVER") return true;
+    return ["REQUESTER", "REVIEWER"].includes(user.role) && user.department !== "FinCon";
+}
+export function canPrintExpenseSchedule(user) {
+    if (!user) return false;
+    return isAdminRole(user.role) || user.department === "Operation";
+}

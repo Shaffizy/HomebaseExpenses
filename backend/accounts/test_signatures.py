@@ -45,10 +45,23 @@ def test_signature_requires_auth(people, method):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("role", ["REQUESTER", "ADMIN"])
 @pytest.mark.parametrize("method", ["get", "post", "delete"])
-def test_only_approver_can_manage_signature(people, role, method):
-    assert getattr(client(people[role]), method)(URL).status_code == 403
+def test_signature_permissions_exclude_fincon_admins_and_final_approver(people, method):
+    org = people["ADMIN"].organization
+    fincon_req = User.objects.create_user(department="FinCon", username="fincon_req", organization=org, role=Role.REQUESTER, password=PASSWORD)
+    fincon_rev = User.objects.create_user(department="FinCon", username="fincon_rev", organization=org, role=Role.REVIEWER, password=PASSWORD)
+    superadmin = User.objects.create_user(username="sig_superadmin", organization=org, role=Role.SUPERADMIN, password=PASSWORD)
+    final_approver = User.objects.create_user(username="sig_final", organization=org, role=Role.FINAL_APPROVER, password=PASSWORD)
+
+    for denied in (people["ADMIN"], superadmin, final_approver, fincon_req, fincon_rev):
+        assert getattr(client(denied), method)(URL).status_code == 403
+
+    for allowed in (people["REQUESTER"], people["REVIEWER"], people["APPROVER"]):
+        res = upload(allowed) if method == "post" else (
+            client(allowed).delete(URL, {"current_password": PASSWORD}, format="json") if method == "delete"
+            else client(allowed).get(URL)
+        )
+        assert res.status_code in (200, 204)
 
 
 @pytest.mark.django_db
@@ -108,34 +121,54 @@ def test_cannot_target_another_approver(people):
 
 @pytest.mark.django_db
 def test_approval_snapshot_is_immutable_and_scoped(people):
-    requester, approver, admin = people["REQUESTER"], people["APPROVER"], people["ADMIN"]
+    requester, reviewer, approver, admin = people["REQUESTER"], people["REVIEWER"], people["APPROVER"], people["ADMIN"]
+    assert upload(requester, file=image_file("green")).status_code == 200
+    assert upload(reviewer, file=image_file("red")).status_code == 200
     assert upload(approver).status_code == 200
+    requester.refresh_from_db()
+    reviewer.refresh_from_db()
     approver.refresh_from_db()
+    req_sig = requester.signature_data
+    rev_sig = reviewer.signature_data
     original = approver.signature_data
     category = ExpenseCategory.objects.create(organization=requester.organization, name="Equipment", created_by=admin)
     expense = Expense.objects.create(organization=requester.organization, created_by=requester, expense_number="EXP-SIGN", title="Office equipment", category=category, department="IT", branch="Lagos", total="20.00")
     ExpenseItem.objects.create(expense=expense, description="Paper", quantity=2, unit_price=10)
-    assert client(requester).patch(f"/api/expenses/{expense.pk}/", {"approved_signature_data": "forged"}, format="json").status_code == 200
+    assert client(requester).patch(f"/api/expenses/{expense.pk}/", {
+        "approved_signature_data": "forged",
+        "requested_signature_data": "forged",
+        "reviewed_signature_data": "forged",
+    }, format="json").status_code == 200
     expense.refresh_from_db()
-    assert expense.approved_signature_data == ""
+    assert expense.approved_signature_data == "" and expense.requested_signature_data == "" and expense.reviewed_signature_data == ""
     expense = transition(expense, requester, "submit")
     fincon = User.objects.create_user(department="FinCon", username="fincon", organization=requester.organization, role=Role.REVIEWER, password=PASSWORD)
-    expense = transition(expense, people["REVIEWER"], "review")
+    expense = transition(expense, reviewer, "review")
     expense = transition(expense, fincon, "review", wht_classification="NON_TAXABLE_0")
     expense = transition(expense, approver, "approve")
+    assert expense.requested_signature_data == req_sig
+    assert expense.reviewed_signature_data == rev_sig
     assert expense.approved_signature_data == original
     assert upload(approver, file=image_file("blue")).status_code == 200
     assert client(approver).delete(URL, {"current_password": PASSWORD}, format="json").status_code == 204
+    assert client(requester).delete(URL, {"current_password": PASSWORD}, format="json").status_code == 204
+    assert client(reviewer).delete(URL, {"current_password": PASSWORD}, format="json").status_code == 204
     expense.refresh_from_db()
+    assert expense.requested_signature_data == req_sig
+    assert expense.reviewed_signature_data == rev_sig
     assert expense.approved_signature_data == original
     for user in people.values():
         result = client(user).get(f"/api/expenses/{expense.pk}/")
         assert result.status_code == 200
+        assert result.data["requested_signature_data"] == req_sig
+        assert result.data["reviewed_signature_data"] == rev_sig
         assert result.data["approved_signature_data"] == original
         rows = client(user).get("/api/expenses/").data["results"]
         assert "approved_signature_data" not in rows[0]
+        assert "requested_signature_data" not in rows[0]
+        assert "reviewed_signature_data" not in rows[0]
     history = client(requester).get(f"/api/expenses/{expense.pk}/history/").data
-    assert original not in str(history)
+    assert original not in str(history) and req_sig not in str(history) and rev_sig not in str(history)
     org = Organization.objects.create(name="Outside")
     outsider = User.objects.create_user(username="outsider", organization=org, role=Role.APPROVER, password=PASSWORD)
     assert client(outsider).get(f"/api/expenses/{expense.pk}/").status_code == 404

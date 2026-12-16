@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { LayoutDashboard, Receipt, Settings, Users, Menu, X, LogOut, ChevronDown, LockKeyhole, PenLine, Tags, Mail } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
-import { ROLE_LABELS, isAdminRole } from "../lib/types";
+import { ROLE_LABELS, canManageSignature, isAdminRole } from "../lib/types";
 
 function SidebarGroup({ label, icon: Icon, path, items, onNavigate }) {
   const location = useLocation();
@@ -46,7 +46,7 @@ export function Layout() {
         <SidebarGroup label="Settings" icon={Settings} path="/settings" onNavigate={() => setOpen(false)} items={[
           { to: "/settings?section=password", section: "password", label: "Change Password", icon: LockKeyhole },
           ...(isAdminRole(user?.role) ? [{ to: "/settings?section=email", section: "email", label: "Email Notifications", icon: Mail }] : []),
-          ...(user?.role === "APPROVER" ? [{ to: "/settings?section=signature", section: "signature", label: "Signature", icon: PenLine }] : []),
+          ...(canManageSignature(user) ? [{ to: "/settings?section=signature", section: "signature", label: "Signature", icon: PenLine }] : []),
         ]}/>
         {isAdminRole(user?.role) && <SidebarGroup label="Users" icon={Users} path="/admin" onNavigate={() => setOpen(false)} items={[
           { to: "/admin?section=users", section: "users", label: "Manage Users", icon: Users },

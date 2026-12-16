@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { FileSpreadsheet, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { errorMessage, listExpenses } from "../lib/api";
-import { STATUS_LABELS, statusesForRole } from "../lib/types";
+import { STATUS_LABELS, canPrintExpenseSchedule, statusesForRole } from "../lib/types";
 import { StyledSelect } from "../components/StyledSelect";
 import { ExpenseDownload } from "../components/ExpenseDownload";
+import { MonthlyScheduleModal } from "../components/MonthlyScheduleModal";
+import { ClearHistoryModal } from "../components/ClearHistoryModal";
 import { Card, EmptyState, ErrorState, PageHeader, Spinner, StatusBadge, formatMoney, } from "../components/ui";
 const PAGE_SIZE = 20;
 function useDebounced(value, delayMs = 300) {
@@ -22,16 +25,32 @@ export function ExpensesPage() {
     const search = useDebounced(searchInput);
     const [status, setStatus] = useState("");
     const [page, setPage] = useState(1);
+    const [scheduleOpen, setScheduleOpen] = useState(false);
+    const [clearOpen, setClearOpen] = useState(false);
     const searchPending = searchInput !== search;
     const query = useQuery({
         queryKey: ["expenses", { page, search, status }],
         queryFn: () => listExpenses({ page, search, status: status }),
     });
     const totalPages = Math.max(1, Math.ceil((query.data?.count ?? 0) / PAGE_SIZE));
+    const canSchedule = canPrintExpenseSchedule(user);
+    const isSuperAdmin = user?.role === "SUPERADMIN";
     return (<div>
-      <PageHeader title="Expenses" subtitle="Search, filter, and open any expense in your organization." actions={["REQUESTER", "REVIEWER"].includes(user?.role) && (<Link to="/expenses/new" className="rounded-full bg-[var(--color-rust)] px-5 py-2.5 text-sm font-bold text-white shadow-[0_8px_18px_rgba(230,23,29,0.12)] hover:bg-[var(--color-rust-hover)]">
-              New expense
-            </Link>)}/>
+      <PageHeader title="Expenses" subtitle="Search, filter, and open any expense in your organisation." actions={<>
+            {canSchedule && (
+              <button type="button" onClick={() => setScheduleOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-[var(--color-line)] bg-white px-4 py-2.5 text-sm font-bold text-[var(--color-ink)] hover:bg-[var(--color-linen)]">
+                <FileSpreadsheet size={16}/>Monthly schedule
+              </button>
+            )}
+            {isSuperAdmin && (
+              <button type="button" onClick={() => setClearOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-[var(--color-wine)] hover:bg-red-100">
+                <Trash2 size={16}/>Clear history
+              </button>
+            )}
+            {["REQUESTER", "REVIEWER"].includes(user?.role) && (<Link to="/expenses/new" className="rounded-full bg-[var(--color-rust)] px-5 py-2.5 text-sm font-bold text-white shadow-[0_8px_18px_rgba(230,23,29,0.12)] hover:bg-[var(--color-rust-hover)]">
+                New expense
+              </Link>)}
+          </>}/>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative">
@@ -112,6 +131,8 @@ export function ExpensesPage() {
             Next
           </button>
         </div>)}
+      <MonthlyScheduleModal open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
+      <ClearHistoryModal open={clearOpen} onClose={() => setClearOpen(false)} />
     </div>);
 }
 function SearchIcon() {

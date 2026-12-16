@@ -1,15 +1,30 @@
+import calendar
+from datetime import timedelta, timezone as dt_timezone
+from decimal import Decimal, ROUND_HALF_UP
+import re
 from django.db.models import Q
 from django.db import transaction, IntegrityError
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
-from accounts.models import ADMIN_ROLES, Role
+from django.utils import timezone
+from accounts.models import ADMIN_ROLES, Department, Role, can_view_monthly_schedule
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 
-from .models import Expense, ExpenseStatus, Comment, ExpenseCategory
+from .models import (
+    Expense,
+    ExpenseStatus,
+    Comment,
+    ExpenseCategory,
+    ExpenseEvidence,
+    ExpenseItem,
+    ExpenseNumberSequence,
+    HistoricalExpense,
+    HistoricalExpenseItem,
+)
 from .permissions import ExpenseAccessPermission, CategoryAccessPermission
 from .serializers import ExpenseSerializer, CommentSerializer, ExpenseEvidenceSerializer, ExpenseCategorySerializer
 from .services import (
@@ -37,6 +52,27 @@ HISTORY_TYPE_LABEL = {"+": "create", "-": "delete", "~": "update"}
 
 
 STEALTH_HISTORY_FIELDS = {"assigned_final_approver_id", "final_approved_by_id", "final_approved_at"}
+LAGOS_TZ = dt_timezone(timedelta(hours=1))
+MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+
+
+def _parse_year_month(value: str | None) -> tuple[int, int, str]:
+    if value is None or not str(value).strip():
+        now_lagos = timezone.now().astimezone(LAGOS_TZ)
+        return now_lagos.year, now_lagos.month, f"{now_lagos.year:04d}-{now_lagos.month:02d}"
+    match = MONTH_RE.match(str(value).strip())
+    if not match:
+        raise ValueError("Invalid month")
+    year, month = int(match.group(1)), int(match.group(2))
+    return year, month, f"{year:04d}-{month:02d}"
+
+
+def _month_date_q(year: int, month: int) -> Q:
+    return (
+        Q(due_date__year=year, due_date__month=month)
+        | Q(due_date__isnull=True, approved_at__year=year, approved_at__month=month)
+        | Q(due_date__isnull=True, approved_at__isnull=True, created_at__year=year, created_at__month=month)
+    )
 
 
 def _record_fields(record) -> dict:
@@ -152,7 +188,7 @@ class ExpenseViewSet(viewsets.ModelViewSet):
                 )
             queryset = queryset.filter(reviewer_filter)
         if self.action == "list":
-            queryset = queryset.defer("approved_signature_data")
+            queryset = queryset.defer("approved_signature_data", "requested_signature_data", "reviewed_signature_data")
         status_param = self.request.query_params.get("status")
         if status_param in ExpenseStatus.values:
             if status_param == ExpenseStatus.PENDING_FINAL_APPROVAL and not can_see_final_approver(self.request.user):
@@ -292,6 +328,122 @@ class ExpenseViewSet(viewsets.ModelViewSet):
             document = get_object_or_404(expense.evidence, pk=evidence_id)
             document.delete()
         return Response(status=204)
+
+    @action(detail=False, methods=["get"], url_path="monthly-schedule")
+    def monthly_schedule(self, request):
+        if not can_view_monthly_schedule(request.user):
+            return Response(
+                {"detail": "Only Operations, administrators, and super administrators can view the monthly schedule."},
+                status=403,
+            )
+        try:
+            year, month, month_str = _parse_year_month(request.query_params.get("month"))
+        except ValueError:
+            return Response({"detail": "Choose a valid month in YYYY-MM format."}, status=400)
+
+        queryset = (
+            Expense.objects.filter(organization=request.user.organization, status=ExpenseStatus.APPROVED)
+            .filter(_month_date_q(year, month))
+            .select_related("created_by", "category", "reviewed_by", "fincon_reviewed_by", "approved_by")
+            .prefetch_related("items")
+            .defer("requested_signature_data", "reviewed_signature_data", "approved_signature_data")
+            .order_by("due_date", "approved_at", "id")
+        )
+
+        rows = []
+        gross_sum = Decimal("0.00")
+        wht_sum = Decimal("0.00")
+        net_sum = Decimal("0.00")
+
+        for exp in queryset:
+            gross = (exp.total or Decimal("0.00")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            wht = (exp.wht_amount or Decimal("0.00")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            net = (gross - wht).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            gross_sum += gross
+            wht_sum += wht
+            net_sum += net
+            date_obj = exp.due_date or (exp.approved_at.astimezone(LAGOS_TZ).date() if exp.approved_at else exp.created_at.astimezone(LAGOS_TZ).date())
+            rows.append({
+                "id": exp.pk,
+                "expense_number": exp.expense_number,
+                "date": date_obj.isoformat() if date_obj else "",
+                "requested_by": exp.created_by.name if exp.created_by_id else "",
+                "department": exp.department,
+                "branch": exp.branch,
+                "category_name": exp.title or (exp.category.name if exp.category_id else "Untitled expense"),
+                "particulars": "; ".join(item.description for item in exp.items.all()),
+                "currency": exp.currency,
+                "total": f"{gross:.2f}",
+                "wht_rate": f"{(exp.wht_rate or Decimal('0.00')):.2f}",
+                "wht_amount": f"{wht:.2f}",
+                "net_total": f"{net:.2f}",
+                "reviewed_by_name": exp.reviewed_by.name if exp.reviewed_by_id else None,
+                "fincon_reviewed_by_name": exp.fincon_reviewed_by.name if exp.fincon_reviewed_by_id else None,
+                "approved_by_name": exp.approved_by.name if exp.approved_by_id else None,
+                "approved_at": exp.approved_at.isoformat() if exp.approved_at else None,
+            })
+
+        return Response({
+            "month": month_str,
+            "month_label": f"{calendar.month_name[month]} {year}",
+            "organization_name": request.user.organization.name,
+            "currency": "NGN",
+            "count": len(rows),
+            "gross_total": f"{gross_sum.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):.2f}",
+            "wht_total": f"{wht_sum.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):.2f}",
+            "net_total": f"{net_sum.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):.2f}",
+            "expenses": rows,
+        })
+
+    @action(detail=False, methods=["post"], url_path="clear-history")
+    def clear_history(self, request):
+        if not (request.user.is_active and request.user.role == Role.SUPERADMIN and request.user.is_staff):
+            return Response({"detail": "Only a super administrator can clear expense history."}, status=403)
+        password = request.data.get("current_password", "")
+        if not isinstance(password, str) or not request.user.check_password(password):
+            return Response({"current_password": ["Current password is incorrect."]}, status=400)
+        scope = request.data.get("scope", "all")
+        if scope not in ("all", "month"):
+            return Response({"detail": "Choose whether to clear all expenses or a selected month."}, status=400)
+
+        month_str = None
+        if scope == "month":
+            raw_month = request.data.get("month")
+            if not raw_month or not str(raw_month).strip():
+                return Response({"detail": "Choose a valid month in YYYY-MM format."}, status=400)
+            try:
+                year, month, month_str = _parse_year_month(raw_month)
+            except ValueError:
+                return Response({"detail": "Choose a valid month in YYYY-MM format."}, status=400)
+
+        org = request.user.organization
+        with transaction.atomic():
+            target_qs = Expense.objects.filter(organization=org)
+            if scope == "month":
+                target_qs = target_qs.filter(_month_date_q(year, month))
+            expense_ids = list(target_qs.values_list("id", flat=True))
+            deleted_count = len(expense_ids)
+
+            for ev in ExpenseEvidence.objects.filter(expense_id__in=expense_ids):
+                ev.delete()
+            Comment.objects.filter(expense_id__in=expense_ids).delete()
+            ExpenseItem.objects.filter(expense_id__in=expense_ids).delete()
+
+            if scope == "all":
+                Expense.objects.filter(organization=org).delete()
+                HistoricalExpenseItem.objects.filter(expense_id__in=expense_ids).delete()
+                HistoricalExpense.objects.filter(organization=org).delete()
+                ExpenseNumberSequence.objects.filter(organization=org).delete()
+            else:
+                Expense.objects.filter(organization=org, id__in=expense_ids).delete()
+                HistoricalExpenseItem.objects.filter(expense_id__in=expense_ids).delete()
+                HistoricalExpense.objects.filter(organization=org, id__in=expense_ids).delete()
+
+        return Response({
+            "deleted_expenses": deleted_count,
+            "scope": scope,
+            "month": month_str,
+        })
 
 class ExpenseCategoryViewSet(viewsets.ModelViewSet):
     serializer_class = ExpenseCategorySerializer

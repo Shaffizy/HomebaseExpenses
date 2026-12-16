@@ -63,7 +63,7 @@ export function DashboardPage() {
     const countsError = countResults.find((q) => q.isError);
     return (<div>
       <PageHeader title="Dashboard" subtitle={isAdminRole(user?.role)
-            ? `${user?.role === "SUPERADMIN" ? "Super Admin" : "Admin"} view — workflow overview for your organization.`
+            ? `${user?.role === "SUPERADMIN" ? "Super Admin" : "Admin"} view — workflow overview for your organisation.`
             : `Good to see you, ${user?.name ?? ""}. Here is what needs you.`}/>
 
       {/* strip */}

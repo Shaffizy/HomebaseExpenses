@@ -65,11 +65,11 @@ export function PageHeader({ title, subtitle, actions, }) {
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>);
 }
-export function Modal({ open, title, onClose, children, }) {
+export function Modal({ open, title, maxWidth = "max-w-md", onClose, children, }) {
     if (!open)
         return null;
     return (<div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/40 p-4 backdrop-blur-[2px]" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-md rounded-lg border border-white/10 bg-white p-6 shadow-[0_24px_60px_rgba(14,26,46,0.22)]" onClick={(e) => e.stopPropagation()}>
+      <div className={`w-full ${maxWidth} max-h-[90dvh] overflow-y-auto rounded-lg border border-white/10 bg-white p-6 shadow-[0_24px_60px_rgba(14,26,46,0.22)]`} onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 className="font-display text-[18px] font-bold tracking-normal text-[var(--color-ink)]">
             {title}

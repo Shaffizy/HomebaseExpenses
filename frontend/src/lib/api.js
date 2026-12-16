@@ -158,3 +158,13 @@ export async function getHistory(id) {
     const { data } = await api.get(`/expenses/${id}/history/`);
     return data;
 }
+export async function getMonthlySchedule(month) {
+    const { data } = await api.get("/expenses/monthly-schedule/", {
+        params: month ? { month } : {},
+    });
+    return data;
+}
+export async function clearExpenseHistory(payload) {
+    const { data } = await api.post("/expenses/clear-history/", payload);
+    return data;
+}

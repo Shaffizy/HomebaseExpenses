@@ -23,58 +23,149 @@ export async function createExpensePdf(expense, logoData) {
     }
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
+    doc.setTextColor(17, 24, 39);
     doc.text("HOMEBASE MORTGAGE BANK LTD", 120, top + 2, { align: "center" });
-    doc.setFontSize(9);
+    doc.setFontSize(8.5);
+    doc.setTextColor(82, 82, 91);
     doc.text("EXPENSE TICKET", 120, top + 6.5, { align: "center" });
     doc.setFont("helvetica", "normal");
 
+    const labelCell = (text) => ({ content: text, styles: { font: "helvetica", fontStyle: "bold", fontSize: 7, textColor: [82, 82, 91], fillColor: [255, 255, 255] } });
+    const fillCell = (text) => ({ content: text || "—", styles: { font: "times", fontStyle: "bold", fontSize: 8.5, textColor: [11, 37, 69], fillColor: [248, 250, 252] } });
+
     autoTable(doc, {
         startY: top + 13, margin: { left: 10, right: 10, top: 10, bottom: 12 },
-        theme: "plain", styles: { fontSize: 8, cellPadding: { top: 1.5, bottom: 1.5, left: 0, right: 3 }, textColor: 0, lineColor: 70, lineWidth: { bottom: 0.15 }, overflow: "linebreak" },
+        theme: "plain",
+        styles: { cellPadding: { top: 1.3, bottom: 1.3, left: 1.5, right: 2 }, lineColor: [100, 116, 139], lineWidth: { bottom: 0.2 }, overflow: "linebreak" },
         body: [
-            ["REQUESTED BY: " + expense.requested_by, "DATE: " + (expense.due_date || expense.created_at?.slice(0, 10) || "")],
-            ["PURPOSE: " + expense.category_name, "DEPT: " + expense.department],
-            ["BRANCH: " + expense.branch, "EXPENSE NO: " + expense.expense_number],
+            [labelCell("REQUESTED BY:"), fillCell(expense.requested_by), labelCell("DATE:"), fillCell(expense.due_date || expense.created_at?.slice(0, 10) || "")],
+            [labelCell("PURPOSE:"), fillCell(expense.category_name), labelCell("DEPT:"), fillCell(expense.department)],
+            [labelCell("BRANCH:"), fillCell(expense.branch), labelCell("EXPENSE NO:"), fillCell(expense.expense_number)],
         ],
-        columnStyles: { 0: { cellWidth: 120 }, 1: { cellWidth: 70 } },
+        columnStyles: {
+            0: { cellWidth: 28 },
+            1: { cellWidth: 92 },
+            2: { cellWidth: 22 },
+            3: { cellWidth: 48 },
+        },
     });
-    const rows = expense.items.map((item, index) => [String(index + 1), item.description, String(item.quantity), money(item.unit_price), money(item.line_total)]);
+    const rows = expense.items.map((item, index) => [
+        { content: String(index + 1), styles: { font: "times", fontStyle: "bold", textColor: [11, 37, 69] } },
+        { content: item.description, styles: { font: "times", fontStyle: "bold", textColor: [11, 37, 69] } },
+        { content: String(item.quantity), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69] } },
+        { content: money(item.unit_price), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69] } },
+        { content: money(item.line_total), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69] } },
+    ]);
     while (rows.length < 5) rows.push(["", "", "", "", ""]);
     const whtLabel = "WITHHOLDING TAX (" + (expense.wht_rate ?? "0.00") + "%" + (expense.wht_classification_label ? " - " + expense.wht_classification_label : "") + ")";
-    rows.push([{ content: "GROSS TOTAL (OVERALL COST)", colSpan: 4, styles: { halign: "right", fontStyle: "bold" } }, { content: money(expense.total), styles: { fontStyle: "bold" } }]);
-    rows.push([{ content: whtLabel, colSpan: 4, styles: { halign: "right", fontStyle: "bold" } }, { content: "-" + money(expense.wht_amount ?? "0.00"), styles: { fontStyle: "bold" } }]);
-    rows.push([{ content: "NET PAYABLE", colSpan: 4, styles: { halign: "right", fontStyle: "bold" } }, { content: money(expense.net_total ?? expense.total), styles: { fontStyle: "bold" } }]);
+    rows.push([{ content: "GROSS TOTAL (OVERALL COST)", colSpan: 4, styles: { halign: "right", font: "helvetica", fontStyle: "bold", fontSize: 7.5, textColor: [82, 82, 91], fillColor: [248, 250, 252] } }, { content: money(expense.total), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } }]);
+    rows.push([{ content: whtLabel, colSpan: 4, styles: { halign: "right", font: "helvetica", fontStyle: "bold", fontSize: 7.5, textColor: [82, 82, 91], fillColor: [248, 250, 252] } }, { content: "-" + money(expense.wht_amount ?? "0.00"), styles: { font: "courier", fontStyle: "bold", textColor: [185, 28, 28], fillColor: [248, 250, 252] } }]);
+    rows.push([{ content: "NET PAYABLE", colSpan: 4, styles: { halign: "right", font: "helvetica", fontStyle: "bold", fontSize: 7.5, textColor: [82, 82, 91], fillColor: [248, 250, 252] } }, { content: money(expense.net_total ?? expense.total), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } }]);
     autoTable(doc, {
         startY: doc.lastAutoTable.finalY + 4,
         margin: { left: 10, right: 10, top: 10, bottom: 12 },
         head: [["S/N", "PARTICULAR", "QUANTITY", "UNIT COST", "TOTAL COST"]],
         body: rows, theme: "grid", rowPageBreak: "avoid",
-        styles: { fontSize: 8, cellPadding: 1.5, minCellHeight: 6, lineColor: 40, lineWidth: 0.15, textColor: 0, overflow: "linebreak" },
-        headStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: "bold", halign: "center", minCellHeight: 5 },
+        styles: { fontSize: 8, cellPadding: 1.5, minCellHeight: 6, lineColor: [100, 116, 139], lineWidth: 0.15, textColor: [11, 37, 69], overflow: "linebreak" },
+        headStyles: { fillColor: [243, 244, 246], textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: 7, halign: "center", minCellHeight: 5 },
         columnStyles: { 0: { cellWidth: 10 }, 1: { cellWidth: 82 }, 2: { cellWidth: 26, halign: "right" }, 3: { cellWidth: 35, halign: "right" }, 4: { cellWidth: 37, halign: "right" } },
     });
-    const approvalTime = expense.approved_at ? new Date(expense.approved_at).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" }) : "Not recorded";
+    const formatLagos = (value) => value ? new Date(value).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" }) : "Not recorded";
+    const approvalTime = formatLagos(expense.approved_at);
+    const reviewTime = formatLagos(expense.reviewed_at);
+    const requestedTime = expense.due_date || expense.created_at?.slice(0, 10) || "Not recorded";
     const netAmount = expense.net_total ?? expense.total;
-    const summary = [
-        [{ content: "NET PAYABLE IN WORDS: " + amountInWords(netAmount), styles: { lineColor: 40, lineWidth: { bottom: 0.2 } } }],
-        ["APPROVAL: APPROVED"],
-        expense.approved_signature_data ? [{ content: "", styles: { minCellHeight: 14 } }] : ["Signature: not recorded"],
-        ...(expense.reviewed_by_name ? [["Departmental review by: " + expense.reviewed_by_name]] : []),
-        ...(expense.fincon_reviewed_by_name ? [["FinCon WHT review by: " + expense.fincon_reviewed_by_name]] : []),
-        ["Approved by: " + (expense.approved_by_name || "Not recorded")],
-        ["Approval date: " + approvalTime + " (Lagos time)"],
-        [expense.approved_signature_data ? "Electronic approval record with the signature saved at approval." : "Electronic approval record. No signature was saved at approval."],
-    ];
+
     autoTable(doc, {
         startY: doc.lastAutoTable.finalY + 4,
-        margin: { left: 10, right: 10, top: 10, bottom: 12 }, body: summary,
-        theme: "plain", styles: { fontSize: 8, cellPadding: { top: 1, bottom: 1, left: 0, right: 0 }, textColor: 0 }, rowPageBreak: "avoid",
-        didDrawCell: (data) => {
-            if (data.section !== "body" || data.row.index !== 2 || !expense.approved_signature_data) return;
-            const properties = doc.getImageProperties(expense.approved_signature_data);
-            const scale = Math.min(48 / properties.width, 12 / properties.height);
-            doc.addImage(expense.approved_signature_data, "PNG", data.cell.x, data.cell.y + 1, properties.width * scale, properties.height * scale);
+        margin: { left: 10, right: 10, top: 10, bottom: 12 },
+        body: [
+            [
+                { content: "NET PAYABLE IN WORDS:", styles: { font: "helvetica", fontStyle: "bold", fontSize: 7, textColor: [82, 82, 91], cellWidth: 36, lineColor: [100, 116, 139], lineWidth: { bottom: 0.2 } } },
+                { content: amountInWords(netAmount), styles: { font: "times", fontStyle: "bold", fontSize: 8.5, textColor: [11, 37, 69], fillColor: [248, 250, 252], lineColor: [100, 116, 139], lineWidth: { bottom: 0.2 } } },
+            ],
+            [{ content: "APPROVAL: APPROVED", colSpan: 2, styles: { font: "helvetica", fontStyle: "bold", fontSize: 8, textColor: [17, 24, 39] } }],
+        ],
+        theme: "plain",
+        styles: { cellPadding: { top: 1.2, bottom: 1.2, left: 1, right: 1 } },
+        rowPageBreak: "avoid",
+    });
+
+    const signers = [
+        {
+            heading: "REQUESTED BY",
+            name: expense.requested_by || "Not recorded",
+            date: requestedTime,
+            sig: expense.requested_signature_data,
         },
+        ...(expense.reviewed_by_name
+            ? [{
+                heading: "DEPARTMENTAL REVIEW",
+                name: expense.reviewed_by_name,
+                date: reviewTime,
+                sig: expense.reviewed_signature_data,
+            }]
+            : []),
+        {
+            heading: "APPROVED BY",
+            name: expense.approved_by_name || "Not recorded",
+            date: approvalTime + " (Lagos time)",
+            sig: expense.approved_signature_data,
+        },
+    ];
+
+    autoTable(doc, {
+        startY: doc.lastAutoTable.finalY + 2,
+        margin: { left: 10, right: 10, top: 10, bottom: 12 },
+        body: [
+            signers.map((s) => ({ content: s.heading, styles: { font: "helvetica", fontStyle: "bold", fontSize: 7, textColor: [82, 82, 91] } })),
+            signers.map((s) => (s.sig ? { content: "", styles: { minCellHeight: 12 } } : { content: "Signature: not recorded", styles: { font: "helvetica", fontSize: 7.5, textColor: [100, 116, 139] } })),
+            signers.map((s) => ({ content: s.name, styles: { font: "times", fontStyle: "bold", fontSize: 8.5, textColor: [11, 37, 69] } })),
+            signers.map((s) => ({ content: "Date: " + s.date, styles: { font: "helvetica", fontSize: 7, textColor: [82, 82, 91] } })),
+        ],
+        theme: "plain",
+        styles: { cellPadding: { top: 0.7, bottom: 0.7, left: 0, right: 3 }, overflow: "linebreak" },
+        rowPageBreak: "avoid",
+        didDrawCell: (data) => {
+            if (data.section !== "body" || data.row.index !== 1) return;
+            const sig = signers[data.column.index]?.sig;
+            if (!sig) return;
+            try {
+                const properties = doc.getImageProperties(sig);
+                const scale = Math.min(46 / properties.width, 11 / properties.height);
+                doc.addImage(sig, "PNG", data.cell.x, data.cell.y + 1, properties.width * scale, properties.height * scale);
+            } catch { /* Keep ticket downloadable if a signature image cannot be decoded. */ }
+        },
+    });
+
+    const footerNotes = [
+        ...(expense.fincon_reviewed_by_name ? [["FinCon WHT review by: " + expense.fincon_reviewed_by_name]] : []),
+        [expense.approved_signature_data || expense.requested_signature_data || expense.reviewed_signature_data
+            ? "Electronic approval record with signatures saved at workflow completion."
+            : "Electronic approval record. No signature was saved at approval."],
+    ];
+    autoTable(doc, {
+        startY: doc.lastAutoTable.finalY + 1.5,
+        margin: { left: 10, right: 10, top: 10, bottom: 12 },
+        body: footerNotes,
+        theme: "plain",
+        styles: { fontSize: 7, cellPadding: { top: 0.6, bottom: 0.6, left: 0, right: 0 }, textColor: [82, 82, 91] },
+        rowPageBreak: "avoid",
+    });
+
+    autoTable(doc, {
+        startY: doc.lastAutoTable.finalY + 2,
+        margin: { left: 10, right: 10, top: 10, bottom: 12 },
+        head: [[{ content: "OPERATIONS PHYSICAL SIGN-OFF (WET-INK SIGNATURE)", colSpan: 3 }]],
+        body: [[
+            "Processed by (Name): ________________________",
+            "Physical Signature: ___________________________",
+            "Date: ________________",
+        ]],
+        theme: "grid",
+        rowPageBreak: "avoid",
+        headStyles: { fillColor: [243, 244, 246], textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: 6.8, cellPadding: 1.2 },
+        styles: { font: "helvetica", fontSize: 7, cellPadding: { top: 4, bottom: 1.5, left: 1.5, right: 1.5 }, lineColor: [100, 116, 139], lineWidth: 0.15, textColor: [82, 82, 91] },
     });
     const pages = doc.getNumberOfPages();
     for (let page = 1; page <= pages; page++) {

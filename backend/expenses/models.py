@@ -34,7 +34,7 @@ class WhtClassification(models.TextChoices):
     RATE_2_CONSTRUCTION = "RATE_2_CONSTRUCTION", "2% — Civil Engineering, Building & Infrastructure Development"
     RATE_5_TECH_ICT = "RATE_5_TECH_ICT", "5% — ICT, Software Licensing, Cloud Hosting, IT Consultancy & Managed Services"
     RATE_5_PROFESSIONAL = "RATE_5_PROFESSIONAL", "5% — Professional, Legal, Accounting, Management Consultancy, Financial & Insurance Services"
-    RATE_5_SUBCONTRACT_PROPERTY = "RATE_5_SUBCONTRACT_PROPERTY", "5% — Specialized Sub-Contracting (Electrical, Plumbing), Property Management & Agro Services"
+    RATE_5_SUBCONTRACT_PROPERTY = "RATE_5_SUBCONTRACT_PROPERTY", "5% — Specialised Sub-Contracting (Electrical, Plumbing), Property Management & Agro Services"
     RATE_5_COMMERCE_SERVICES = "RATE_5_COMMERCE_SERVICES", "5% — Logistics, Freight, Transport, Advertising, Marketing, Events & Commissions"
     RATE_5_NON_RESIDENT_INFRA = "RATE_5_NON_RESIDENT_INFRA", "5% (Non-Resident) — Network Infrastructure, Building & Civil Engineering"
     RATE_10_RENT_LEASE = "RATE_10_RENT_LEASE", "10% — Commercial & Residential Property Rent or Lease"
@@ -112,6 +112,8 @@ class Expense(models.Model):
     assigned_reviewer = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="review_expenses")
     reviewed_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="expenses_reviewed")
     reviewed_at = models.DateTimeField(null=True, blank=True)
+    requested_signature_data = models.TextField(blank=True, default="", editable=False)
+    reviewed_signature_data = models.TextField(blank=True, default="", editable=False)
     fincon_reviewed_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="expenses_fincon_reviewed")
     fincon_reviewed_at = models.DateTimeField(null=True, blank=True)
     wht_classification = models.CharField(max_length=48, choices=WhtClassification.choices, blank=True, default="")
@@ -162,7 +164,7 @@ class Expense(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    history = HistoricalRecords(excluded_fields=["approved_signature_data"])
+    history = HistoricalRecords(excluded_fields=["approved_signature_data", "requested_signature_data", "reviewed_signature_data"])
 
     class Meta:
         ordering = ["-created_at"]

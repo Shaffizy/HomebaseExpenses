@@ -101,3 +101,22 @@ On the server:
    ```
    (Or pass `--promote --username <existing_username>` to promote an existing account.)
 5. Restart `HB-expenses-api` (`Start-Service -Name "HB-expenses-api"`). Sign in as Super Admin to create the stealth `FINAL_APPROVER` user when ready.
+
+## Electronic signatures (draw or upload) & British English copy (2026-12-14)
+
+- Non-FinCon `REQUESTER`, non-FinCon `REVIEWER`, and `APPROVER` accounts can now add an electronic signature under **Settings -> Signature** by either **drawing on a signature pad** or **uploading a PNG/JPEG image**.
+- FinCon accounts, `ADMIN`, `SUPERADMIN`, and stealth `FINAL_APPROVER` remain excluded from electronic signatures.
+- Signatures are snapshotted at submission, departmental review, and regular approval, and rendered side by side on approved printable and downloadable PDF slips.
+- User-facing copy uses British Standard English.
+- Adds migration `expenses.0016_expense_requested_signature_data_and_more`.
+
+On the server: stop `HB-expenses-api`, pull `main`, run `manage.py migrate`, rebuild `frontend` (`npm ci; npm run build`), and start `HB-expenses-api`.
+
+## Operations Monthly Schedule, Super Admin Clear History & Ticket Fill-In Contrast (2026-12-16)
+
+- **Super Admin Clear Expense History**: Added `POST /api/expenses/clear-history/` (and **Clear history** modal on Expenses) restricted to `SUPERADMIN` with password confirmation to delete all expenses/history (and reset sequence) or a selected month.
+- **Monthly Approved Expense Schedule**: Added `GET /api/expenses/monthly-schedule/?month=YYYY-MM` (and **Monthly schedule** modal on Expenses) for `Operation` department users, `ADMIN`, and `SUPERADMIN` to print or download a consolidated A4 landscape spreadsheet of all approved expenses for the month with physical wet-ink sign-off lines underneath.
+- **Printed & PDF Ticket Updates**: Upgraded filled-in data typography to deep navy serif/monospace contrasting cleanly against muted slate template labels, and added an **Operations Physical Sign-Off (Wet-Ink Signature)** box at the bottom of individual approved tickets.
+- No database migrations are required for this update.
+
+On the server: pull `main`, rebuild `frontend` (`npm ci; npm run build`), and restart `HB-expenses-api`.
