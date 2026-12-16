@@ -6,45 +6,53 @@ import { amountInWords } from "./ExpensePrint";
 
 const money = (value) => "NGN " + Number(value).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export async function createExpensePdf(expense, logoData) {
-    if (expense.status !== "APPROVED") throw new Error("Only approved expenses can be downloaded.");
-    const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+const TICKET_PRESETS = [
+    { name: "normal", marginX: 8, top: 5.5, bottomMargin: 7, headerGap: 9.5, sectionGap: 2, minBlankRows: 3, fieldPad: 0.9, fieldFont: 8, labelFont: 6.8, tableFont: 7.5, tableHeadFont: 6.8, tablePad: 1.0, minRowH: 4.8, headRowH: 4.4, sigRowH: 9.5, sigMaxH: 9, sigMaxW: 42, footerFont: 6.8 },
+    { name: "compact", marginX: 7, top: 4.5, bottomMargin: 6, headerGap: 8.5, sectionGap: 1.3, minBlankRows: 0, fieldPad: 0.65, fieldFont: 7.5, labelFont: 6.5, tableFont: 7.0, tableHeadFont: 6.4, tablePad: 0.75, minRowH: 3.9, headRowH: 3.8, sigRowH: 7.5, sigMaxH: 7, sigMaxW: 36, footerFont: 6.4 },
+    { name: "ultra", marginX: 6, top: 4.0, bottomMargin: 5, headerGap: 8.0, sectionGap: 0.8, minBlankRows: 0, fieldPad: 0.5, fieldFont: 7.0, labelFont: 6.0, tableFont: 6.3, tableHeadFont: 6.0, tablePad: 0.55, minRowH: 3.2, headRowH: 3.4, sigRowH: 6.2, sigMaxH: 5.8, sigMaxW: 32, footerFont: 6.0 },
+];
+
+function buildExpensePdf(jsPDF, autoTable, expense, logoData, preset) {
     const doc = new jsPDF({ format: "a5", orientation: "landscape", unit: "mm" });
     doc.setProperties({ title: "Approved Expense " + expense.expense_number, subject: "Homebase expense approval ticket" });
-    const top = 9;
+    const { top, marginX, bottomMargin } = preset;
+    const usableWidth = 210 - marginX * 2;
+    const pageMargin = { left: marginX, right: marginX, top: 6, bottom: bottomMargin };
+
     if (logoData) {
         try {
             doc.saveGraphicsState();
-            doc.rect(50.8, 6.8, 10.2, 10.2, null).clip();
+            doc.rect(52.8, top - 1.5, 9, 9, null).clip();
             doc.discardPath();
-            doc.addImage(logoData, "PNG", 50.5, 3.5, 32, 16);
+            doc.addImage(logoData, "PNG", 52.5, top - 4.4, 28.2, 14.1);
             doc.restoreGraphicsState();
         } catch { doc.restoreGraphicsState(); /* Keep text branding if the logo is unavailable. */ }
     }
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
+    doc.setFontSize(9.5);
     doc.setTextColor(17, 24, 39);
-    doc.text("HOMEBASE MORTGAGE BANK LTD", 120, top + 2, { align: "center" });
-    doc.setFontSize(8.5);
+    doc.text("HOMEBASE MORTGAGE BANK LTD", 118, top + 1.8, { align: "center" });
+    doc.setFontSize(8);
     doc.setTextColor(82, 82, 91);
-    doc.text("EXPENSE TICKET", 120, top + 6.5, { align: "center" });
+    doc.text("EXPENSE TICKET", 118, top + 5.8, { align: "center" });
     doc.setFont("helvetica", "normal");
 
-    const labelCell = (text) => ({ content: text, styles: { font: "helvetica", fontStyle: "bold", fontSize: 7, textColor: [82, 82, 91], fillColor: [255, 255, 255] } });
-    const fillCell = (text) => ({ content: text || "—", styles: { font: "times", fontStyle: "bold", fontSize: 8.5, textColor: [11, 37, 69], fillColor: [248, 250, 252] } });
+    const labelCell = (text) => ({ content: text, styles: { font: "helvetica", fontStyle: "bold", fontSize: preset.labelFont, textColor: [82, 82, 91], fillColor: [255, 255, 255] } });
+    const fillCell = (text) => ({ content: text || "—", styles: { font: "times", fontStyle: "bold", fontSize: preset.fieldFont, textColor: [11, 37, 69], fillColor: [248, 250, 252] } });
 
     autoTable(doc, {
-        startY: top + 13, margin: { left: 10, right: 10, top: 10, bottom: 12 },
+        startY: top + preset.headerGap,
+        margin: pageMargin,
         theme: "plain",
-        styles: { cellPadding: { top: 1.3, bottom: 1.3, left: 1.5, right: 2 }, lineColor: [100, 116, 139], lineWidth: { bottom: 0.2 }, overflow: "linebreak" },
+        styles: { cellPadding: { top: preset.fieldPad, bottom: preset.fieldPad, left: 1.3, right: 1.5 }, lineColor: [100, 116, 139], lineWidth: { bottom: 0.2 }, overflow: "linebreak" },
         body: [
             [labelCell("REQUESTED BY:"), fillCell(expense.requested_by), labelCell("DATE:"), fillCell(expense.due_date || expense.created_at?.slice(0, 10) || "")],
             [labelCell("PURPOSE:"), fillCell(expense.category_name), labelCell("DEPT:"), fillCell(expense.department)],
             [labelCell("BRANCH:"), fillCell(expense.branch), labelCell("EXPENSE NO:"), fillCell(expense.expense_number)],
         ],
         columnStyles: {
-            0: { cellWidth: 28 },
-            1: { cellWidth: 92 },
+            0: { cellWidth: 26 },
+            1: { cellWidth: usableWidth - 96 },
             2: { cellWidth: 22 },
             3: { cellWidth: 48 },
         },
@@ -56,19 +64,19 @@ export async function createExpensePdf(expense, logoData) {
         { content: money(item.unit_price), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69] } },
         { content: money(item.line_total), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69] } },
     ]);
-    while (rows.length < 5) rows.push(["", "", "", "", ""]);
+    while (rows.length < preset.minBlankRows) rows.push(["", "", "", "", ""]);
     const whtLabel = "WITHHOLDING TAX (" + (expense.wht_rate ?? "0.00") + "%" + (expense.wht_classification_label ? " - " + expense.wht_classification_label : "") + ")";
-    rows.push([{ content: "GROSS TOTAL (OVERALL COST)", colSpan: 4, styles: { halign: "right", font: "helvetica", fontStyle: "bold", fontSize: 7.5, textColor: [82, 82, 91], fillColor: [248, 250, 252] } }, { content: money(expense.total), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } }]);
-    rows.push([{ content: whtLabel, colSpan: 4, styles: { halign: "right", font: "helvetica", fontStyle: "bold", fontSize: 7.5, textColor: [82, 82, 91], fillColor: [248, 250, 252] } }, { content: "-" + money(expense.wht_amount ?? "0.00"), styles: { font: "courier", fontStyle: "bold", textColor: [185, 28, 28], fillColor: [248, 250, 252] } }]);
-    rows.push([{ content: "NET PAYABLE", colSpan: 4, styles: { halign: "right", font: "helvetica", fontStyle: "bold", fontSize: 7.5, textColor: [82, 82, 91], fillColor: [248, 250, 252] } }, { content: money(expense.net_total ?? expense.total), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } }]);
+    rows.push([{ content: "GROSS TOTAL (OVERALL COST)", colSpan: 4, styles: { halign: "right", font: "helvetica", fontStyle: "bold", fontSize: preset.labelFont, textColor: [82, 82, 91], fillColor: [248, 250, 252] } }, { content: money(expense.total), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } }]);
+    rows.push([{ content: whtLabel, colSpan: 4, styles: { halign: "right", font: "helvetica", fontStyle: "bold", fontSize: preset.labelFont, textColor: [82, 82, 91], fillColor: [248, 250, 252] } }, { content: "-" + money(expense.wht_amount ?? "0.00"), styles: { font: "courier", fontStyle: "bold", textColor: [185, 28, 28], fillColor: [248, 250, 252] } }]);
+    rows.push([{ content: "NET PAYABLE", colSpan: 4, styles: { halign: "right", font: "helvetica", fontStyle: "bold", fontSize: preset.labelFont, textColor: [82, 82, 91], fillColor: [248, 250, 252] } }, { content: money(expense.net_total ?? expense.total), styles: { font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } }]);
     autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 4,
-        margin: { left: 10, right: 10, top: 10, bottom: 12 },
+        startY: doc.lastAutoTable.finalY + preset.sectionGap,
+        margin: pageMargin,
         head: [["S/N", "PARTICULAR", "QUANTITY", "UNIT COST", "TOTAL COST"]],
         body: rows, theme: "grid", rowPageBreak: "avoid",
-        styles: { fontSize: 8, cellPadding: 1.5, minCellHeight: 6, lineColor: [100, 116, 139], lineWidth: 0.15, textColor: [11, 37, 69], overflow: "linebreak" },
-        headStyles: { fillColor: [243, 244, 246], textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: 7, halign: "center", minCellHeight: 5 },
-        columnStyles: { 0: { cellWidth: 10 }, 1: { cellWidth: 82 }, 2: { cellWidth: 26, halign: "right" }, 3: { cellWidth: 35, halign: "right" }, 4: { cellWidth: 37, halign: "right" } },
+        styles: { fontSize: preset.tableFont, cellPadding: preset.tablePad, minCellHeight: preset.minRowH, lineColor: [100, 116, 139], lineWidth: 0.15, textColor: [11, 37, 69], overflow: "linebreak" },
+        headStyles: { fillColor: [243, 244, 246], textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: preset.tableHeadFont, halign: "center", minCellHeight: preset.headRowH },
+        columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: usableWidth - 103 }, 2: { cellWidth: 22, halign: "right" }, 3: { cellWidth: 36, halign: "right" }, 4: { cellWidth: 36, halign: "right" } },
     });
     const formatLagos = (value) => value ? new Date(value).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" }) : "Not recorded";
     const approvalTime = formatLagos(expense.approved_at);
@@ -77,17 +85,17 @@ export async function createExpensePdf(expense, logoData) {
     const netAmount = expense.net_total ?? expense.total;
 
     autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 4,
-        margin: { left: 10, right: 10, top: 10, bottom: 12 },
+        startY: doc.lastAutoTable.finalY + preset.sectionGap,
+        margin: pageMargin,
         body: [
             [
-                { content: "NET PAYABLE IN WORDS:", styles: { font: "helvetica", fontStyle: "bold", fontSize: 7, textColor: [82, 82, 91], cellWidth: 36, lineColor: [100, 116, 139], lineWidth: { bottom: 0.2 } } },
-                { content: amountInWords(netAmount), styles: { font: "times", fontStyle: "bold", fontSize: 8.5, textColor: [11, 37, 69], fillColor: [248, 250, 252], lineColor: [100, 116, 139], lineWidth: { bottom: 0.2 } } },
+                { content: "NET PAYABLE IN WORDS:", styles: { font: "helvetica", fontStyle: "bold", fontSize: preset.labelFont, textColor: [82, 82, 91], cellWidth: 34, lineColor: [100, 116, 139], lineWidth: { bottom: 0.2 } } },
+                { content: amountInWords(netAmount), styles: { font: "times", fontStyle: "bold", fontSize: preset.fieldFont, textColor: [11, 37, 69], fillColor: [248, 250, 252], cellWidth: usableWidth - 34, lineColor: [100, 116, 139], lineWidth: { bottom: 0.2 } } },
             ],
-            [{ content: "APPROVAL: APPROVED", colSpan: 2, styles: { font: "helvetica", fontStyle: "bold", fontSize: 8, textColor: [17, 24, 39] } }],
+            [{ content: "APPROVAL: APPROVED", colSpan: 2, styles: { font: "helvetica", fontStyle: "bold", fontSize: preset.fieldFont, textColor: [17, 24, 39] } }],
         ],
         theme: "plain",
-        styles: { cellPadding: { top: 1.2, bottom: 1.2, left: 1, right: 1 } },
+        styles: { cellPadding: { top: preset.fieldPad, bottom: preset.fieldPad, left: 0.8, right: 0.8 } },
         rowPageBreak: "avoid",
     });
 
@@ -115,16 +123,16 @@ export async function createExpensePdf(expense, logoData) {
     ];
 
     autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 2,
-        margin: { left: 10, right: 10, top: 10, bottom: 12 },
+        startY: doc.lastAutoTable.finalY + Math.max(0.8, preset.sectionGap - 0.5),
+        margin: pageMargin,
         body: [
-            signers.map((s) => ({ content: s.heading, styles: { font: "helvetica", fontStyle: "bold", fontSize: 7, textColor: [82, 82, 91] } })),
-            signers.map((s) => (s.sig ? { content: "", styles: { minCellHeight: 12 } } : { content: "Signature: not recorded", styles: { font: "helvetica", fontSize: 7.5, textColor: [100, 116, 139] } })),
-            signers.map((s) => ({ content: s.name, styles: { font: "times", fontStyle: "bold", fontSize: 8.5, textColor: [11, 37, 69] } })),
-            signers.map((s) => ({ content: "Date: " + s.date, styles: { font: "helvetica", fontSize: 7, textColor: [82, 82, 91] } })),
+            signers.map((s) => ({ content: s.heading, styles: { font: "helvetica", fontStyle: "bold", fontSize: preset.labelFont, textColor: [82, 82, 91] } })),
+            signers.map((s) => (s.sig ? { content: "", styles: { minCellHeight: preset.sigRowH } } : { content: "Signature: not recorded", styles: { font: "helvetica", fontSize: preset.footerFont, textColor: [100, 116, 139] } })),
+            signers.map((s) => ({ content: s.name, styles: { font: "times", fontStyle: "bold", fontSize: preset.fieldFont, textColor: [11, 37, 69] } })),
+            signers.map((s) => ({ content: "Date: " + s.date, styles: { font: "helvetica", fontSize: preset.footerFont, textColor: [82, 82, 91] } })),
         ],
         theme: "plain",
-        styles: { cellPadding: { top: 0.7, bottom: 0.7, left: 0, right: 3 }, overflow: "linebreak" },
+        styles: { cellPadding: { top: 0.4, bottom: 0.4, left: 0, right: 2.5 }, overflow: "linebreak" },
         rowPageBreak: "avoid",
         didDrawCell: (data) => {
             if (data.section !== "body" || data.row.index !== 1) return;
@@ -132,8 +140,8 @@ export async function createExpensePdf(expense, logoData) {
             if (!sig) return;
             try {
                 const properties = doc.getImageProperties(sig);
-                const scale = Math.min(46 / properties.width, 11 / properties.height);
-                doc.addImage(sig, "PNG", data.cell.x, data.cell.y + 1, properties.width * scale, properties.height * scale);
+                const scale = Math.min(preset.sigMaxW / properties.width, preset.sigMaxH / properties.height);
+                doc.addImage(sig, "PNG", data.cell.x, data.cell.y + 0.5, properties.width * scale, properties.height * scale);
             } catch { /* Keep ticket downloadable if a signature image cannot be decoded. */ }
         },
     });
@@ -145,33 +153,30 @@ export async function createExpensePdf(expense, logoData) {
             : "Electronic approval record. No signature was saved at approval."],
     ];
     autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 1.5,
-        margin: { left: 10, right: 10, top: 10, bottom: 12 },
+        startY: doc.lastAutoTable.finalY + Math.max(0.5, preset.sectionGap - 0.7),
+        margin: pageMargin,
         body: footerNotes,
         theme: "plain",
-        styles: { fontSize: 7, cellPadding: { top: 0.6, bottom: 0.6, left: 0, right: 0 }, textColor: [82, 82, 91] },
+        styles: { fontSize: preset.footerFont, cellPadding: { top: 0.35, bottom: 0.35, left: 0, right: 0 }, textColor: [82, 82, 91] },
         rowPageBreak: "avoid",
     });
 
-    autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 2,
-        margin: { left: 10, right: 10, top: 10, bottom: 12 },
-        head: [[{ content: "OPERATIONS PHYSICAL SIGN-OFF (WET-INK SIGNATURE)", colSpan: 3 }]],
-        body: [[
-            "Processed by (Name): ________________________",
-            "Physical Signature: ___________________________",
-            "Date: ________________",
-        ]],
-        theme: "grid",
-        rowPageBreak: "avoid",
-        headStyles: { fillColor: [243, 244, 246], textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: 6.8, cellPadding: 1.2 },
-        styles: { font: "helvetica", fontSize: 7, cellPadding: { top: 4, bottom: 1.5, left: 1.5, right: 1.5 }, lineColor: [100, 116, 139], lineWidth: 0.15, textColor: [82, 82, 91] },
-    });
     const pages = doc.getNumberOfPages();
     for (let page = 1; page <= pages; page++) {
         doc.setPage(page);
-        doc.setFontSize(7);
-        doc.text(expense.expense_number + " | Page " + page + " of " + pages, 105, doc.internal.pageSize.getHeight() - 5, { align: "center" });
+        doc.setFontSize(6.5);
+        doc.text(expense.expense_number + " | Page " + page + " of " + pages, 105, doc.internal.pageSize.getHeight() - 3.5, { align: "center" });
+    }
+    return doc;
+}
+
+export async function createExpensePdf(expense, logoData) {
+    if (expense.status !== "APPROVED") throw new Error("Only approved expenses can be downloaded.");
+    const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+    let doc;
+    for (const preset of TICKET_PRESETS) {
+        doc = buildExpensePdf(jsPDF, autoTable, expense, logoData, preset);
+        if (doc.getNumberOfPages() === 1) return doc;
     }
     return doc;
 }

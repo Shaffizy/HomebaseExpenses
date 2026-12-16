@@ -115,8 +115,8 @@ On the server: stop `HB-expenses-api`, pull `main`, run `manage.py migrate`, reb
 ## Operations Monthly Schedule, Super Admin Clear History & Ticket Fill-In Contrast (2026-12-16)
 
 - **Super Admin Clear Expense History**: Added `POST /api/expenses/clear-history/` (and **Clear history** modal on Expenses) restricted to `SUPERADMIN` with password confirmation to delete all expenses/history (and reset sequence) or a selected month.
-- **Monthly Approved Expense Schedule**: Added `GET /api/expenses/monthly-schedule/?month=YYYY-MM` (and **Monthly schedule** modal on Expenses) for `Operation` department users, `ADMIN`, and `SUPERADMIN` to print or download a consolidated A4 landscape spreadsheet of all approved expenses for the month with physical wet-ink sign-off lines underneath.
-- **Printed & PDF Ticket Updates**: Upgraded filled-in data typography to deep navy serif/monospace contrasting cleanly against muted slate template labels, and added an **Operations Physical Sign-Off (Wet-Ink Signature)** box at the bottom of individual approved tickets.
+- **Monthly Approved Expense Schedule**: Added `GET /api/expenses/monthly-schedule/?month=YYYY-MM` (and **Monthly schedule** modal on Expenses) for `Operation` department users, `ADMIN`, and `SUPERADMIN` to print or download a consolidated A4 landscape spreadsheet (including `Reviewed By` and `Approved By` columns) of all approved expenses for the month with two physical wet-ink sign-off blocks underneath (`Operations Review` and `Operations Approve`).
+- **Printed & PDF Ticket Updates**: Upgraded filled-in data typography to deep navy serif/monospace contrasting cleanly against muted slate template labels (with no Operations sign-off box on individual tickets).
 - No database migrations are required for this update.
 
 On the server: pull `main`, rebuild `frontend` (`npm ci; npm run build`), and restart `HB-expenses-api`.

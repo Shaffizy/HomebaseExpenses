@@ -24,44 +24,40 @@ function money(amount) {
     return "NGN " + Number(amount).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 const printStyles = `
-    @page { size: A5 landscape; margin: 10mm; }
+    @page { size: A5 landscape; margin: 6mm 8mm; }
     * { box-sizing: border-box; }
-    body { margin: 0; color: #1b1b1b; background: white; font-family: Arial, sans-serif; font-size: 8pt; }
-    main { width: 190mm; margin: 20px auto; }
-    header { display: flex; align-items: center; justify-content: center; gap: 2mm; margin-bottom: 5mm; }
-    .bank-mark { position: relative; flex-shrink: 0; width: 11mm; height: 11mm; overflow: hidden; }
-    .bank-mark img { position: absolute; width: 35mm; height: 17.5mm; max-width: none; left: -0.3mm; top: -3.5mm; }
-    h1 { font-size: 10pt; margin: 0 0 1mm; color: #111827; }
-    h2 { font-size: 8.5pt; margin: 0; color: #52525b; letter-spacing: 0.04em; }
-    .fields { display: grid; grid-template-columns: 1.7fr 1fr; gap: 2mm 5mm; margin-bottom: 4mm; }
+    body { margin: 0; color: #1b1b1b; background: white; font-family: Arial, sans-serif; font-size: 7.5pt; }
+    main { width: 194mm; margin: 14px auto; }
+    header { display: flex; align-items: center; justify-content: center; gap: 2mm; margin-bottom: 2.5mm; }
+    .bank-mark { position: relative; flex-shrink: 0; width: 9mm; height: 9mm; overflow: hidden; }
+    .bank-mark img { position: absolute; width: 28.6mm; height: 14.3mm; max-width: none; left: -0.25mm; top: -2.85mm; }
+    h1 { font-size: 9.5pt; margin: 0 0 0.5mm; color: #111827; }
+    h2 { font-size: 8pt; margin: 0; color: #52525b; letter-spacing: 0.04em; }
+    .fields { display: grid; grid-template-columns: 1.7fr 1fr; gap: 1.2mm 4mm; margin-bottom: 2.5mm; }
     .field { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
     .field strong { flex-shrink: 0; font-size: 7pt; font-weight: 700; color: #52525b; letter-spacing: 0.04em; text-transform: uppercase; }
-    .field span { flex: 1; border-bottom: 0.75pt solid #64748b; background: #f8fafc; padding: 0.8mm 1.5mm; color: #0b2545; font-family: Georgia, "Times New Roman", serif; font-size: 8.5pt; font-weight: 700; overflow-wrap: anywhere; }
-    table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 4mm 0; }
-    th, td { border: 0.5pt solid #64748b; padding: 1.5mm; height: 6mm; overflow-wrap: anywhere; }
+    .field span { flex: 1; border-bottom: 0.75pt solid #64748b; background: #f8fafc; padding: 0.5mm 1.2mm; color: #0b2545; font-family: Georgia, "Times New Roman", serif; font-size: 8pt; font-weight: 700; overflow-wrap: anywhere; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 2mm 0; }
+    th, td { border: 0.5pt solid #64748b; padding: 1mm 1.3mm; height: 4.8mm; overflow-wrap: anywhere; }
     th { font-size: 7pt; text-align: center; color: #52525b; background: #f3f4f6; font-weight: 700; letter-spacing: 0.03em; }
-    td.fill-text { color: #0b2545; font-family: Georgia, "Times New Roman", serif; font-size: 8.5pt; font-weight: 700; }
-    .number { text-align: right; color: #0b2545; font-family: Consolas, "Courier New", monospace; font-weight: 700; }
+    td.fill-text { color: #0b2545; font-family: Georgia, "Times New Roman", serif; font-size: 8pt; font-weight: 700; }
+    .number { text-align: right; color: #0b2545; font-family: Consolas, "Courier New", monospace; font-size: 7.8pt; font-weight: 700; }
     th.number { font-family: Arial, sans-serif; color: #52525b; }
     tr { break-inside: avoid; }
     thead { display: table-header-group; }
     tfoot { display: table-row-group; font-weight: bold; }
     tfoot td:first-child { color: #52525b; font-size: 7.5pt; background: #f8fafc; }
-    .words { margin: 3mm 0; line-height: 1.5; border-bottom: 0.75pt solid #64748b; padding: 1mm 1.5mm 1.5mm; background: #f8fafc; }
+    .words { margin: 2mm 0; line-height: 1.35; border-bottom: 0.75pt solid #64748b; padding: 0.7mm 1.2mm; background: #f8fafc; }
     .words strong { color: #52525b; font-size: 7pt; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 4px; }
-    .fill-words { color: #0b2545; font-family: Georgia, "Times New Roman", serif; font-size: 8.5pt; font-weight: 700; }
-    .approval { margin-top: 3mm; break-inside: avoid; }
-    .approval p { margin: 1.2mm 0; color: #334155; }
-    .signatures { display: grid; grid-template-columns: repeat(auto-fit, minmax(46mm, 1fr)); gap: 4mm; margin: 2mm 0 3mm; }
-    .sig-box { border-top: 0.5pt solid #94a3b8; padding-top: 1.5mm; }
-    .sig-box strong { display: block; font-size: 7pt; color: #52525b; letter-spacing: 0.03em; margin-bottom: 1mm; }
+    .fill-words { color: #0b2545; font-family: Georgia, "Times New Roman", serif; font-size: 8pt; font-weight: 700; }
+    .approval { margin-top: 2mm; break-inside: avoid; }
+    .approval p { margin: 0.6mm 0; font-size: 7.3pt; color: #334155; }
+    .signatures { display: grid; grid-template-columns: repeat(auto-fit, minmax(46mm, 1fr)); gap: 3mm; margin: 1.5mm 0 1.5mm; }
+    .sig-box { border-top: 0.5pt solid #94a3b8; padding-top: 1mm; }
+    .sig-box strong { display: block; font-size: 7pt; color: #52525b; letter-spacing: 0.03em; margin-bottom: 0.6mm; }
     .sig-box .fill-name { color: #0b2545; font-family: Georgia, "Times New Roman", serif; font-weight: 700; }
-    .ops-signoff { margin-top: 3mm; border: 0.6pt solid #64748b; padding: 2mm 3mm; break-inside: avoid; background: #ffffff; }
-    .ops-signoff strong { display: block; font-size: 7pt; color: #52525b; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 2.5mm; }
-    .ops-lines { display: grid; grid-template-columns: 1.2fr 1.4fr 0.8fr; gap: 4mm; }
-    .ops-line { border-bottom: 0.6pt solid #334155; min-height: 6mm; font-size: 7pt; color: #52525b; display: flex; align-items: flex-end; padding-bottom: 0.6mm; }
-    .note { font-size: 7pt; color: #52525b; }
-    .signature { display: block; max-width: 46mm; max-height: 11mm; object-fit: contain; object-position: left center; margin: 1mm 0; }
+    .note { font-size: 6.8pt; color: #52525b; }
+    .signature { display: block; max-width: 42mm; max-height: 9mm; object-fit: contain; object-position: left center; margin: 0.5mm 0; }
     nav { display: flex; gap: 10px; justify-content: center; padding: 16px; border-bottom: 1px solid #ddd; }
     nav button { padding: 10px 16px; cursor: pointer; background: white; border: 1px solid #888; border-radius: 4px; }
     @media print { nav { display: none; } main { margin: 0; width: 100%; } }
@@ -86,7 +82,7 @@ export function ExpenseTicket({ expense, logoUrl }) {
             <colgroup><col style={{ width: "5%" }}/><col style={{ width: "43%" }}/><col style={{ width: "14%" }}/><col style={{ width: "18%" }}/><col style={{ width: "20%" }}/></colgroup>
             <thead><tr><th>S/N</th><th>PARTICULAR</th><th className="number">QUANTITY</th><th className="number">UNIT COST</th><th className="number">TOTAL COST</th></tr></thead>
             <tbody>{expense.items.map((item, index) => <tr key={item.id ?? index}><td className="fill-text">{index + 1}</td><td className="fill-text">{item.description}</td><td className="number">{item.quantity}</td><td className="number">{money(item.unit_price)}</td><td className="number">{money(item.line_total)}</td></tr>)}
-                {Array.from({ length: Math.max(0, 5 - expense.items.length) }, (_, index) => <tr key={"blank-" + index}><td>&nbsp;</td><td/><td/><td/><td/></tr>)}
+                {Array.from({ length: Math.max(0, 3 - expense.items.length) }, (_, index) => <tr key={"blank-" + index}><td>&nbsp;</td><td/><td/><td/><td/></tr>)}
             </tbody>
             <tfoot>
                 <tr><td colSpan={4} className="number">GROSS TOTAL (OVERALL COST)</td><td className="number">{money(expense.total)}</td></tr>
@@ -121,14 +117,6 @@ export function ExpenseTicket({ expense, logoUrl }) {
             {expense.fincon_reviewed_by_name && <p>FinCon WHT review by: <span className="fill-name">{expense.fincon_reviewed_by_name}</span></p>}
             <p className="note">{expense.approved_signature_data || expense.requested_signature_data || expense.reviewed_signature_data ? "Electronic approval record with signatures saved at workflow completion." : "Electronic approval record. No signature was saved at approval."}</p>
         </section>
-        <section className="ops-signoff">
-            <strong>Operations Physical Sign-Off (Wet-Ink Signature)</strong>
-            <div className="ops-lines">
-                <div className="ops-line">Processed by (Name):</div>
-                <div className="ops-line">Physical Signature:</div>
-                <div className="ops-line">Date:</div>
-            </div>
-        </section>
     </main>;
 }
 export function ExpensePrint({ expense }) {
@@ -141,10 +129,21 @@ export function ExpensePrint({ expense }) {
         preview.document.write('<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Approved Expense Ticket</title><style>' + printStyles + '</style></head><body><nav><button id="print" type="button">Print / Save as PDF</button><button id="close" type="button">Close</button></nav>' + markup + '</body></html>');
         preview.document.close();
         preview.document.title = "Expense " + expense.expense_number;
+        const fitToPage = () => {
+            const mainEl = preview.document.querySelector("main");
+            if (!mainEl) return;
+            mainEl.style.zoom = "";
+            const maxHeightPx = 132 * (96 / 25.4);
+            if (mainEl.scrollHeight > maxHeightPx) {
+                mainEl.style.zoom = String(Math.max(0.55, Math.min(1, maxHeightPx / mainEl.scrollHeight)));
+            }
+        };
+        preview.addEventListener("beforeprint", fitToPage);
         preview.document.getElementById("print").addEventListener("click", async () => {
             await Promise.all(Array.from(preview.document.images, async (image) => {
                 try { await image.decode(); } catch { /* Keep the record printable if an image is unavailable. */ }
             }));
+            fitToPage();
             preview.focus();
             preview.print();
         });

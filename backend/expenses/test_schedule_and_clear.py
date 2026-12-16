@@ -145,6 +145,9 @@ def test_monthly_schedule_permissions_and_contents(org_data):
         assert res.data["net_total"] == "1450.00"
         numbers = [row["expense_number"] for row in res.data["expenses"]]
         assert numbers == ["EXP-2026-0001", "EXP-2026-0002"]
+        assert res.data["expenses"][0]["reviewed_by_name"] == org_data["it_rev"].name
+        assert res.data["expenses"][1]["reviewed_by_name"] == org_data["ops_rev"].name
+        assert [row["approved_by_name"] for row in res.data["expenses"]] == ["Main Approver", "Main Approver"]
         # Stealth Final Approver & digital signature blobs must never appear in schedule
         payload_text = str(res.data)
         assert "Stealth" not in payload_text

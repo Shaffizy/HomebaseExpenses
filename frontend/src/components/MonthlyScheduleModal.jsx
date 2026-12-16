@@ -17,6 +17,8 @@ function currentLagosMonth() {
 const money = (value) =>
     "NGN " + Number(value || 0).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const reviewedByName = (row) => row.reviewed_by_name || row.fincon_reviewed_by_name || "—";
+
 const schedulePrintStyles = `
     @page { size: A4 landscape; margin: 10mm; }
     * { box-sizing: border-box; }
@@ -43,7 +45,7 @@ const schedulePrintStyles = `
     tfoot { display: table-row-group; }
     .signoff-section { margin-top: 5mm; border: 0.75pt solid #64748b; padding: 3mm 4mm; break-inside: avoid; }
     .signoff-title { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #52525b; margin: 0 0 3mm; }
-    .signoff-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+    .signoff-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12mm; }
     .signoff-col strong { display: block; font-size: 7.5pt; color: #111827; margin-bottom: 5mm; text-transform: uppercase; }
     .signoff-line { border-bottom: 0.6pt solid #334155; height: 6mm; margin-bottom: 1.5mm; font-size: 7pt; color: #64748b; display: flex; align-items: flex-end; padding-bottom: 0.5mm; }
     .footer-note { margin-top: 3mm; font-size: 7pt; color: #52525b; text-align: center; }
@@ -75,17 +77,18 @@ function PrintableSchedule({ schedule, logoUrl }) {
             </section>
             <table>
                 <colgroup>
-                    <col style={{ width: "4%" }} />
-                    <col style={{ width: "8%" }} />
-                    <col style={{ width: "10%" }} />
-                    <col style={{ width: "9%" }} />
-                    <col style={{ width: "6%" }} />
-                    <col style={{ width: "11%" }} />
-                    <col style={{ width: "19%" }} />
-                    <col style={{ width: "9%" }} />
-                    <col style={{ width: "8%" }} />
-                    <col style={{ width: "9%" }} />
+                    <col style={{ width: "3.5%" }} />
                     <col style={{ width: "7%" }} />
+                    <col style={{ width: "9.5%" }} />
+                    <col style={{ width: "8%" }} />
+                    <col style={{ width: "5.5%" }} />
+                    <col style={{ width: "9.5%" }} />
+                    <col style={{ width: "8%" }} />
+                    <col style={{ width: "8%" }} />
+                    <col style={{ width: "16%" }} />
+                    <col style={{ width: "8.5%" }} />
+                    <col style={{ width: "7.5%" }} />
+                    <col style={{ width: "9%" }} />
                 </colgroup>
                 <thead>
                     <tr>
@@ -95,11 +98,12 @@ function PrintableSchedule({ schedule, logoUrl }) {
                         <th>Department</th>
                         <th>Branch</th>
                         <th>Requested By</th>
+                        <th>Reviewed By</th>
+                        <th>Approved By</th>
                         <th>Purpose / Particulars</th>
                         <th className="number">Gross (₦)</th>
                         <th className="number">WHT (₦)</th>
                         <th className="number">Net Payable (₦)</th>
-                        <th>Approved By</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -111,6 +115,8 @@ function PrintableSchedule({ schedule, logoUrl }) {
                             <td className="fill">{row.department}</td>
                             <td className="fill">{row.branch}</td>
                             <td className="fill">{row.requested_by}</td>
+                            <td className="fill">{reviewedByName(row)}</td>
+                            <td className="fill">{row.approved_by_name || "—"}</td>
                             <td className="fill">
                                 {row.category_name}
                                 {row.particulars && row.particulars !== row.category_name ? ` — ${row.particulars}` : ""}
@@ -118,17 +124,15 @@ function PrintableSchedule({ schedule, logoUrl }) {
                             <td className="number">{Number(row.total).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             <td className="number">{Number(row.wht_amount).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             <td className="number">{Number(row.net_total).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                            <td className="fill">{row.approved_by_name || "—"}</td>
                         </tr>
                     ))}
                 </tbody>
                 <tfoot>
                     <tr>
-                        <td colSpan={7} className="label">TOTAL ({schedule.count} APPROVED EXPENSES)</td>
+                        <td colSpan={9} className="label">TOTAL ({schedule.count} APPROVED EXPENSES)</td>
                         <td className="number">{money(schedule.gross_total)}</td>
                         <td className="number">-{money(schedule.wht_total)}</td>
                         <td className="number">{money(schedule.net_total)}</td>
-                        <td />
                     </tr>
                 </tfoot>
             </table>
@@ -136,19 +140,13 @@ function PrintableSchedule({ schedule, logoUrl }) {
                 <p className="signoff-title">Operations Physical Sign-Off (Wet-Ink Signatures Only)</p>
                 <div className="signoff-grid">
                     <div className="signoff-col">
-                        <strong>Prepared / Verified (Operations Officer)</strong>
+                        <strong>Operations Review</strong>
                         <div className="signoff-line">Name:</div>
                         <div className="signoff-line">Signature:</div>
                         <div className="signoff-line">Date:</div>
                     </div>
                     <div className="signoff-col">
-                        <strong>Checked By (Head of Operations)</strong>
-                        <div className="signoff-line">Name:</div>
-                        <div className="signoff-line">Signature:</div>
-                        <div className="signoff-line">Date:</div>
-                    </div>
-                    <div className="signoff-col">
-                        <strong>Authorised Signatory</strong>
+                        <strong>Operations Approve</strong>
                         <div className="signoff-line">Name:</div>
                         <div className="signoff-line">Signature:</div>
                         <div className="signoff-line">Date:</div>
@@ -219,25 +217,25 @@ async function createSchedulePdf(schedule, logoData) {
         row.department,
         row.branch,
         row.requested_by,
+        reviewedByName(row),
+        row.approved_by_name || "—",
         row.category_name + (row.particulars && row.particulars !== row.category_name ? ` — ${row.particulars}` : ""),
         Number(row.total).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
         Number(row.wht_amount).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
         Number(row.net_total).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-        row.approved_by_name || "—",
     ]);
 
     rows.push([
-        { content: `TOTAL (${schedule.count} APPROVED EXPENSES)`, colSpan: 7, styles: { halign: "right", font: "helvetica", fontStyle: "bold", textColor: [82, 82, 91], fillColor: [248, 250, 252] } },
+        { content: `TOTAL (${schedule.count} APPROVED EXPENSES)`, colSpan: 9, styles: { halign: "right", font: "helvetica", fontStyle: "bold", textColor: [82, 82, 91], fillColor: [248, 250, 252] } },
         { content: money(schedule.gross_total), styles: { halign: "right", font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } },
         { content: "-" + money(schedule.wht_total), styles: { halign: "right", font: "courier", fontStyle: "bold", textColor: [185, 28, 28], fillColor: [248, 250, 252] } },
         { content: money(schedule.net_total), styles: { halign: "right", font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } },
-        { content: "", styles: { fillColor: [248, 250, 252] } },
     ]);
 
     autoTable(doc, {
         startY: doc.lastAutoTable.finalY + 2,
         margin: { left: 10, right: 10, top: 10, bottom: 12 },
-        head: [["S/N", "DATE", "EXPENSE NO.", "DEPT", "BRANCH", "REQUESTED BY", "PURPOSE / PARTICULARS", "GROSS (NGN)", "WHT (NGN)", "NET PAYABLE (NGN)", "APPROVED BY"]],
+        head: [["S/N", "DATE", "EXPENSE NO.", "DEPT", "BRANCH", "REQUESTED BY", "REVIEWED BY", "APPROVED BY", "PURPOSE / PARTICULARS", "GROSS (NGN)", "WHT (NGN)", "NET PAYABLE (NGN)"]],
         body: rows,
         theme: "grid",
         rowPageBreak: "avoid",
@@ -259,29 +257,30 @@ async function createSchedulePdf(schedule, logoData) {
             textColor: [82, 82, 91],
         },
         columnStyles: {
-            0: { cellWidth: 9 },
-            1: { cellWidth: 20 },
-            2: { cellWidth: 25 },
-            3: { cellWidth: 23 },
-            4: { cellWidth: 16 },
-            5: { cellWidth: 28 },
-            6: { cellWidth: 62 },
-            7: { cellWidth: 24, halign: "right", font: "courier" },
-            8: { cellWidth: 22, halign: "right", font: "courier" },
-            9: { cellWidth: 26, halign: "right", font: "courier" },
-            10: { cellWidth: 22 },
+            0: { cellWidth: 8 },
+            1: { cellWidth: 18 },
+            2: { cellWidth: 24 },
+            3: { cellWidth: 21 },
+            4: { cellWidth: 15 },
+            5: { cellWidth: 25 },
+            6: { cellWidth: 24 },
+            7: { cellWidth: 24 },
+            8: { cellWidth: 50 },
+            9: { cellWidth: 23, halign: "right", font: "courier" },
+            10: { cellWidth: 21, halign: "right", font: "courier" },
+            11: { cellWidth: 24, halign: "right", font: "courier" },
         },
     });
 
     autoTable(doc, {
         startY: doc.lastAutoTable.finalY + 6,
         margin: { left: 10, right: 10, top: 10, bottom: 12 },
-        head: [[{ content: "OPERATIONS PHYSICAL SIGN-OFF (WET-INK SIGNATURES ONLY)", colSpan: 3 }]],
+        head: [[{ content: "OPERATIONS PHYSICAL SIGN-OFF (WET-INK SIGNATURES ONLY)", colSpan: 2 }]],
         body: [
-            ["PREPARED / VERIFIED (OPERATIONS OFFICER)", "CHECKED BY (HEAD OF OPERATIONS)", "AUTHORISED SIGNATORY"],
-            ["Name: ____________________________________", "Name: ____________________________________", "Name: ____________________________________"],
-            ["Signature: _________________________________", "Signature: _________________________________", "Signature: _________________________________"],
-            ["Date: _____________________________________", "Date: _____________________________________", "Date: _____________________________________"],
+            ["OPERATIONS REVIEW", "OPERATIONS APPROVE"],
+            ["Name: _____________________________________________", "Name: _____________________________________________"],
+            ["Signature: __________________________________________", "Signature: __________________________________________"],
+            ["Date: ______________________________________________", "Date: ______________________________________________"],
         ],
         theme: "grid",
         rowPageBreak: "avoid",
@@ -449,7 +448,7 @@ export function MonthlyScheduleModal({ open, onClose }) {
                         </div>
 
                         <div className="max-h-[45vh] overflow-auto rounded-lg border border-[var(--color-line)]">
-                            <table className="min-w-[820px] w-full divide-y divide-[var(--color-line)] text-xs">
+                            <table className="min-w-[980px] w-full divide-y divide-[var(--color-line)] text-xs">
                                 <thead className="sticky top-0 bg-[var(--color-linen)]">
                                     <tr className="text-left font-mono text-[10px] font-bold uppercase text-black/55">
                                         <th className="px-3 py-2.5">S/N</th>
@@ -457,6 +456,8 @@ export function MonthlyScheduleModal({ open, onClose }) {
                                         <th className="px-3 py-2.5">Expense No.</th>
                                         <th className="px-3 py-2.5">Dept / Branch</th>
                                         <th className="px-3 py-2.5">Requested By</th>
+                                        <th className="px-3 py-2.5">Reviewed By</th>
+                                        <th className="px-3 py-2.5">Approved By</th>
                                         <th className="px-3 py-2.5">Purpose / Particulars</th>
                                         <th className="px-3 py-2.5 text-right">Gross</th>
                                         <th className="px-3 py-2.5 text-right">WHT</th>
@@ -471,6 +472,8 @@ export function MonthlyScheduleModal({ open, onClose }) {
                                             <td className="px-3 py-2 font-mono font-bold whitespace-nowrap">{row.expense_number}</td>
                                             <td className="px-3 py-2">{row.department} · {row.branch}</td>
                                             <td className="px-3 py-2">{row.requested_by}</td>
+                                            <td className="px-3 py-2">{reviewedByName(row)}</td>
+                                            <td className="px-3 py-2">{row.approved_by_name || "—"}</td>
                                             <td className="px-3 py-2">
                                                 <span className="font-semibold">{row.category_name}</span>
                                                 {row.particulars && row.particulars !== row.category_name ? ` — ${row.particulars}` : ""}
@@ -484,7 +487,7 @@ export function MonthlyScheduleModal({ open, onClose }) {
                             </table>
                         </div>
                         <p className="text-xs text-black/55">
-                            Printing or downloading the PDF includes physical wet-ink sign-off lines underneath the schedule for Operations processing.
+                            Printing or downloading the PDF includes physical wet-ink sign-off lines (Operations Review and Operations Approve) underneath the schedule.
                         </p>
                     </>
                 )}
