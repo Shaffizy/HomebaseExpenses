@@ -2,11 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import toast from "../lib/notifications";
-import { approveExpense, closeExpense, errorMessage, rejectExpense, returnExpense, api, } from "../lib/api";
+import { approveExpense, closeExpense, errorMessage, rejectExpense, returnExpense, treatExpense, api, } from "../lib/api";
 import { calculateWhtBreakdown, DEFAULT_WHT_CLASSIFICATIONS } from "../lib/expenseCosts";
 import { useAuth } from "../auth/AuthContext";
 import { StyledSelect } from "./StyledSelect";
-import { Modal } from "./ui";
+import { Modal, formatMoney } from "./ui";
 const ACTIONS = {
     review: { key: "review", label: "Forward to FinCon", confirmTitle: "Complete departmental review", style: "bg-[var(--color-moss)] text-white", needsComment: false },
     finconReview: { key: "finconReview", label: "Calculate WHT & Forward", confirmTitle: "FinCon Withholding Tax (WHT) Review", style: "bg-[var(--color-moss)] text-white", needsComment: false },
@@ -22,6 +22,13 @@ const ACTIONS = {
         label: "Final Approve ✓",
         confirmTitle: "Permanent final approval",
         style: "bg-[var(--color-moss)] hover:bg-[#16563d] text-white",
+        needsComment: false,
+    },
+    treat: {
+        key: "treat",
+        label: "Mark as Treated ✓",
+        confirmTitle: "Treat approved expense",
+        style: "bg-[#0f766e] hover:bg-[#115e59] text-white",
         needsComment: false,
     },
     return: {
@@ -43,11 +50,15 @@ const SUCCESS_MESSAGES = {
     review: "Departmental review completed and forwarded to FinCon",
     finconReview: "Withholding tax calculated and forwarded for approval",
     approve: "Expense approved",
+    treat: "Expense marked as treated",
     return: "Expense returned to the requester",
     reject: "Expense rejected",
 };
-export function availableActions(role, status, isOwner = false, canAct = true) {
+export function availableActions(role, status, isOwner = false, canAct = true, department = "") {
     if (canAct === false) return [];
+    if (status === "APPROVED" && department === "Operation" && ["REQUESTER", "REVIEWER"].includes(role)) {
+        return [ACTIONS.treat];
+    }
     if (role === "REVIEWER" && status === "IN_REVIEW") {
         return isOwner ? [] : [ACTIONS.review, ACTIONS.reject, ACTIONS.return];
     }
@@ -60,7 +71,7 @@ export function availableActions(role, status, isOwner = false, canAct = true) {
         return isOwner ? [] : [ACTIONS.finalApprove, ACTIONS.reject, ACTIONS.return];
     return [];
 }
-export function ExpenseActions({ expense, role }) {
+export function ExpenseActions({ expense, role, placement = "header" }) {
     const { user } = useAuth();
     const queryClient = useQueryClient();
     const [pendingAction, setPendingAction] = useState(null);
@@ -84,6 +95,9 @@ export function ExpenseActions({ expense, role }) {
         queryClient.invalidateQueries({ queryKey: ["expense-history", expense.id] });
         queryClient.invalidateQueries({ queryKey: ["expense-comments", expense.id] });
         queryClient.invalidateQueries({ queryKey: ["expense-action-comment", expense.id] });
+        queryClient.invalidateQueries({ queryKey: ["monthly-schedule"] });
+        queryClient.invalidateQueries({ queryKey: ["expense-history-report"] });
+        queryClient.invalidateQueries({ queryKey: ["expenses", "to-treat"] });
     };
     const runClose = useMutation({
         mutationFn: () => closeExpense(expense.id),
@@ -102,6 +116,8 @@ export function ExpenseActions({ expense, role }) {
                     return api.post(`/expenses/${expense.id}/review/`, { wht_classification }).then(({ data }) => data);
                 case "approve":
                     return approveExpense(expense.id);
+                case "treat":
+                    return treatExpense(expense.id);
                 case "return":
                     return returnExpense(expense.id, comment);
                 case "reject":
@@ -124,13 +140,17 @@ export function ExpenseActions({ expense, role }) {
     });
     const isOwner = expense.created_by === user?.id;
     const canActAsReviewer = role !== "REVIEWER" || (
-        expense.assigned_reviewer === user?.id && (
+        (expense.status === "APPROVED" && user?.department === "Operation") ||
+        (expense.assigned_reviewer === user?.id && (
             (expense.status === "IN_REVIEW" && user?.department === expense.department) ||
             (expense.status === "IN_FINCON_REVIEW" && user?.department === "FinCon")
-        )
+        ))
     );
-    const actions = canActAsReviewer ? availableActions(role, expense.status, isOwner, expense.can_act) : [];
-    const canClose = ["REQUESTER", "REVIEWER"].includes(role) &&
+    const allActions = canActAsReviewer ? availableActions(role, expense.status, isOwner, expense.can_act, user?.department) : [];
+    const actions = placement === "bottom"
+        ? allActions.filter((action) => action.key === "treat")
+        : allActions.filter((action) => action.key !== "treat");
+    const canClose = placement !== "bottom" && ["REQUESTER", "REVIEWER"].includes(role) &&
         isOwner &&
         (expense.status === "DRAFT" || expense.status === "RETURNED" || expense.status === "REJECTED");
     if (actions.length === 0 && !canClose)
@@ -156,7 +176,7 @@ export function ExpenseActions({ expense, role }) {
             setComment("");
             setPendingAction(action);
         }
-        else if (action.key === "approve" || action.key === "finconReview") {
+        else if (action.key === "approve" || action.key === "finconReview" || action.key === "treat") {
             setComment("");
             if (action.key === "finconReview" && !whtClassification) {
                 setWhtClassification(expense.wht_classification || "");
@@ -181,13 +201,31 @@ export function ExpenseActions({ expense, role }) {
         });
     };
     return (<>
-      {canClose && (<button onClick={() => runClose.mutate()} disabled={runClose.isPending} className="rounded-full border border-[var(--color-line)] bg-white px-4 py-2 text-sm font-bold text-[var(--color-ink)] hover:bg-[var(--color-linen)] disabled:opacity-60">
-          Close
-        </button>)}
+      {placement === "bottom" ? (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--color-line)] pt-5">
+          <div className="min-w-0 flex-1">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-normal text-black/45">
+              Operations treatment
+            </p>
+            <p className="mt-0.5 text-sm text-black/65">
+              Mark this approved expense as treated once processed so it moves into today&apos;s Daily Treated History.
+            </p>
+          </div>
+          <div className="ml-auto flex shrink-0 justify-end gap-2">
+            {actions.map((action) => (<button type="button" key={action.key} onClick={() => handleClick(action)} disabled={mutation.isPending || checkingComment} className={`rounded-full px-5 py-2.5 text-sm font-bold shadow-sm disabled:opacity-60 ${action.style}`}>
+                {action.label}
+              </button>))}
+          </div>
+        </div>
+      ) : (<>
+        {canClose && (<button onClick={() => runClose.mutate()} disabled={runClose.isPending} className="rounded-full border border-[var(--color-line)] bg-white px-4 py-2 text-sm font-bold text-[var(--color-ink)] hover:bg-[var(--color-linen)] disabled:opacity-60">
+            Close
+          </button>)}
 
-      {actions.map((action) => (<button type="button" key={action.key} onClick={() => handleClick(action)} disabled={mutation.isPending || checkingComment} className={`rounded-full px-4 py-2 text-sm font-bold shadow-sm disabled:opacity-60 ${action.style}`}>
-          {action.label}
-        </button>))}
+        {actions.map((action) => (<button type="button" key={action.key} onClick={() => handleClick(action)} disabled={mutation.isPending || checkingComment} className={`rounded-full px-4 py-2 text-sm font-bold shadow-sm disabled:opacity-60 ${action.style}`}>
+            {action.label}
+          </button>))}
+      </>)}
 
       {createPortal(<Modal open={pendingAction !== null} title={pendingAction?.confirmTitle ?? ""} onClose={() => { if (!mutation.isPending) setPendingAction(null); }}>
         {pendingAction?.key === "approve" && (
@@ -196,6 +234,19 @@ export function ExpenseActions({ expense, role }) {
               ? <>Permanently approve expense <strong>{expense.expense_number}</strong> as <strong>{user?.name}</strong>? This final approval cannot be reversed.</>
               : <>Approve expense <strong>{expense.expense_number}</strong> as <strong>{user?.name}</strong>?</>}
           </p>
+        )}
+        {pendingAction?.key === "treat" && (
+          <div className="space-y-2 text-sm text-black/80">
+            <p>
+              Mark expense <strong>{expense.expense_number}</strong> ({expense.category_name}) as treated by Operations (<strong>{user?.name}</strong>)?
+            </p>
+            <p className="font-mono text-xs text-black/60">
+              Net Payable: {formatMoney(expense.currency, expense.net_total ?? expense.total)}
+            </p>
+            <p className="text-xs text-black/60">
+              It will move to Today&apos;s Treated History for physical Operations Review &amp; Operations Approve sign-off.
+            </p>
+          </div>
         )}
         {pendingAction?.key === "finconReview" && (<div className="space-y-4">
           <p className="text-sm text-black/70">
@@ -245,7 +296,7 @@ export function ExpenseActions({ expense, role }) {
             Cancel
           </button>
           <button type="button" onClick={confirm} disabled={(pendingAction?.needsComment && !comment.trim()) || (pendingAction?.key === "finconReview" && !whtClassification) || mutation.isPending} className={`rounded-full px-5 py-2.5 text-sm font-bold shadow-sm disabled:opacity-50 ${pendingAction?.style ?? ""}`}>
-            {mutation.isPending ? "Working…" : pendingAction?.key === "approve" ? "Confirm approval" : pendingAction?.key === "finconReview" ? "Confirm WHT & Forward" : pendingAction?.label}
+            {mutation.isPending ? "Working…" : pendingAction?.key === "approve" ? "Confirm approval" : pendingAction?.key === "treat" ? "Confirm Treatment" : pendingAction?.key === "finconReview" ? "Confirm WHT & Forward" : pendingAction?.label}
           </button>
         </div>
       </Modal>, document.body)}

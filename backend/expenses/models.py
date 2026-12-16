@@ -21,6 +21,7 @@ class ExpenseStatus(models.TextChoices):
     SUBMITTED = "SUBMITTED", "Awaiting approval"
     PENDING_FINAL_APPROVAL = "PENDING_FINAL_APPROVAL", "Awaiting final approval"
     APPROVED = "APPROVED", "Approved"
+    TREATED = "TREATED", "Treated"
     RETURNED = "RETURNED", "Returned"
     REJECTED = "REJECTED", "Rejected"
     CLOSED = "CLOSED", "Closed"
@@ -156,6 +157,10 @@ class Expense(models.Model):
     final_approved_by = models.ForeignKey(
         User, on_delete=models.PROTECT, null=True, blank=True, related_name="expense_final_approvals")
     final_approved_at = models.DateTimeField(null=True, blank=True)
+    treated_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True, related_name="expenses_treated"
+    )
+    treated_at = models.DateTimeField(null=True, blank=True)
     total = models.DecimalField(
         max_digits=14,
         decimal_places=2,

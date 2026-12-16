@@ -111,6 +111,8 @@ export async function listExpenses(params) {
         query.search = params.search;
     if (params.status)
         query.status = params.status;
+    if (params.department)
+        query.department = params.department;
     const { data } = await api.get("/expenses/", { params: query });
     return data;
 }
@@ -138,6 +140,10 @@ export async function approveExpense(id) {
     const { data } = await api.post(`/expenses/${id}/approve/`);
     return data;
 }
+export async function treatExpense(id) {
+    const { data } = await api.post(`/expenses/${id}/treat/`);
+    return data;
+}
 export async function returnExpense(id, comment) {
     const { data } = await api.post(`/expenses/${id}/return/`, { comment });
     return data;
@@ -158,10 +164,22 @@ export async function getHistory(id) {
     const { data } = await api.get(`/expenses/${id}/history/`);
     return data;
 }
-export async function getMonthlySchedule(month) {
-    const { data } = await api.get("/expenses/monthly-schedule/", {
-        params: month ? { month } : {},
-    });
+export async function getMonthlySchedule(options = {}) {
+    const opts = typeof options === "string" ? { month: options } : (options || {});
+    const params = {};
+    if (opts.date) params.date = opts.date;
+    else if (opts.month) params.month = opts.month;
+    const { data } = await api.get("/expenses/monthly-schedule/", { params });
+    return data;
+}
+export async function getExpenseHistoryReport(options = {}) {
+    const params = {};
+    if (options.date) params.date = options.date;
+    else if (options.month) params.month = options.month;
+    if (options.status) params.status = options.status;
+    if (options.department) params.department = options.department;
+    if (options.search) params.search = options.search;
+    const { data } = await api.get("/expenses/expense-history/", { params });
     return data;
 }
 export async function clearExpenseHistory(payload) {

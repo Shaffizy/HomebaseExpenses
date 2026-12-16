@@ -1,5 +1,5 @@
 import calendar
-from datetime import timedelta, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal, ROUND_HALF_UP
 import re
 from django.db.models import Q
@@ -67,11 +67,35 @@ def _parse_year_month(value: str | None) -> tuple[int, int, str]:
     return year, month, f"{year:04d}-{month:02d}"
 
 
+def _parse_iso_date(value: str | None) -> date:
+    if value is None or not str(value).strip():
+        return timezone.now().astimezone(LAGOS_TZ).date()
+    return datetime.strptime(str(value).strip(), "%Y-%m-%d").date()
+
+
+def _day_date_q(day_date: date) -> Q:
+    start_dt = datetime(day_date.year, day_date.month, day_date.day, tzinfo=LAGOS_TZ)
+    end_dt = start_dt + timedelta(days=1)
+    return (
+        Q(due_date=day_date)
+        | Q(due_date__isnull=True, treated_at__gte=start_dt, treated_at__lt=end_dt)
+        | Q(due_date__isnull=True, treated_at__isnull=True, approved_at__gte=start_dt, approved_at__lt=end_dt)
+        | Q(
+            due_date__isnull=True,
+            treated_at__isnull=True,
+            approved_at__isnull=True,
+            created_at__gte=start_dt,
+            created_at__lt=end_dt,
+        )
+    )
+
+
 def _month_date_q(year: int, month: int) -> Q:
     return (
         Q(due_date__year=year, due_date__month=month)
-        | Q(due_date__isnull=True, approved_at__year=year, approved_at__month=month)
-        | Q(due_date__isnull=True, approved_at__isnull=True, created_at__year=year, created_at__month=month)
+        | Q(due_date__isnull=True, treated_at__year=year, treated_at__month=month)
+        | Q(due_date__isnull=True, treated_at__isnull=True, approved_at__year=year, approved_at__month=month)
+        | Q(due_date__isnull=True, treated_at__isnull=True, approved_at__isnull=True, created_at__year=year, created_at__month=month)
     )
 
 
@@ -170,12 +194,18 @@ class ExpenseViewSet(viewsets.ModelViewSet):
                 "approved_by",
                 "assigned_final_approver",
                 "final_approved_by",
+                "treated_by",
                 "category",
             )
             .prefetch_related("items")
         )
         if self.request.user.role == Role.REQUESTER:
-            queryset = queryset.filter(created_by=self.request.user)
+            if self.request.user.department == Expense.Department.OPERATION:
+                queryset = queryset.filter(
+                    Q(created_by=self.request.user) | Q(status__in=[ExpenseStatus.APPROVED, ExpenseStatus.TREATED])
+                )
+            else:
+                queryset = queryset.filter(created_by=self.request.user)
         if self.request.user.role == Role.REVIEWER:
             dept = self.request.user.department
             reviewer_filter = Q(created_by=self.request.user) | (
@@ -186,6 +216,8 @@ class ExpenseViewSet(viewsets.ModelViewSet):
                 reviewer_filter |= Q(assigned_reviewer=self.request.user, status=ExpenseStatus.IN_FINCON_REVIEW) | Q(
                     fincon_reviewed_by=self.request.user
                 )
+            elif dept == Expense.Department.OPERATION:
+                reviewer_filter |= Q(status__in=[ExpenseStatus.APPROVED, ExpenseStatus.TREATED])
             queryset = queryset.filter(reviewer_filter)
         if self.action == "list":
             queryset = queryset.defer("approved_signature_data", "requested_signature_data", "reviewed_signature_data")
@@ -204,6 +236,9 @@ class ExpenseViewSet(viewsets.ModelViewSet):
                 | Q(category__name__icontains=search) | Q(title__icontains=search)
                 | Q(department__icontains=search) | Q(branch__icontains=search)
             )
+        department_param = self.request.query_params.get("department", "").strip()
+        if department_param in Expense.Department.values:
+            queryset = queryset.filter(department=department_param)
         return queryset
 
     @action(detail=False, methods=["get"])
@@ -242,6 +277,10 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
         return self._run_action(request, "approve")
+
+    @action(detail=True, methods=["post"])
+    def treat(self, request, pk=None):
+        return self._run_action(request, "treat")
 
     @action(detail=True, methods=["post"], url_path="return", url_name="return")
     def return_expense(self, request, pk=None):
@@ -329,27 +368,7 @@ class ExpenseViewSet(viewsets.ModelViewSet):
             document.delete()
         return Response(status=204)
 
-    @action(detail=False, methods=["get"], url_path="monthly-schedule")
-    def monthly_schedule(self, request):
-        if not can_view_monthly_schedule(request.user):
-            return Response(
-                {"detail": "Only Operations, administrators, and super administrators can view the monthly schedule."},
-                status=403,
-            )
-        try:
-            year, month, month_str = _parse_year_month(request.query_params.get("month"))
-        except ValueError:
-            return Response({"detail": "Choose a valid month in YYYY-MM format."}, status=400)
-
-        queryset = (
-            Expense.objects.filter(organization=request.user.organization, status=ExpenseStatus.APPROVED)
-            .filter(_month_date_q(year, month))
-            .select_related("created_by", "category", "reviewed_by", "fincon_reviewed_by", "approved_by")
-            .prefetch_related("items")
-            .defer("requested_signature_data", "reviewed_signature_data", "approved_signature_data")
-            .order_by("due_date", "approved_at", "id")
-        )
-
+    def _build_report_payload(self, queryset, *, include_status: bool = False, can_see_stealth: bool = True, use_treated_date: bool = True) -> dict:
         rows = []
         gross_sum = Decimal("0.00")
         wht_sum = Decimal("0.00")
@@ -362,11 +381,24 @@ class ExpenseViewSet(viewsets.ModelViewSet):
             gross_sum += gross
             wht_sum += wht
             net_sum += net
-            date_obj = exp.due_date or (exp.approved_at.astimezone(LAGOS_TZ).date() if exp.approved_at else exp.created_at.astimezone(LAGOS_TZ).date())
-            rows.append({
+            if use_treated_date:
+                row_date = exp.treated_at.astimezone(LAGOS_TZ).date() if exp.treated_at else (exp.due_date or exp.created_at.astimezone(LAGOS_TZ).date())
+            else:
+                row_date = (
+                    exp.due_date
+                    or (exp.treated_at.astimezone(LAGOS_TZ).date() if exp.treated_at else None)
+                    or (exp.approved_at.astimezone(LAGOS_TZ).date() if exp.approved_at else None)
+                    or exp.created_at.astimezone(LAGOS_TZ).date()
+                )
+            hide_stealth = not can_see_stealth and exp.status == ExpenseStatus.PENDING_FINAL_APPROVAL
+            row_status = ExpenseStatus.SUBMITTED if hide_stealth else exp.status
+            row_status_label = ExpenseStatus(row_status).label
+            approved_by_name = None if hide_stealth else (exp.approved_by.name if exp.approved_by_id else None)
+            approved_at = None if hide_stealth else (exp.approved_at.isoformat() if exp.approved_at else None)
+            entry = {
                 "id": exp.pk,
                 "expense_number": exp.expense_number,
-                "date": date_obj.isoformat() if date_obj else "",
+                "date": row_date.isoformat() if row_date else "",
                 "requested_by": exp.created_by.name if exp.created_by_id else "",
                 "department": exp.department,
                 "branch": exp.branch,
@@ -379,20 +411,175 @@ class ExpenseViewSet(viewsets.ModelViewSet):
                 "net_total": f"{net:.2f}",
                 "reviewed_by_name": exp.reviewed_by.name if exp.reviewed_by_id else None,
                 "fincon_reviewed_by_name": exp.fincon_reviewed_by.name if exp.fincon_reviewed_by_id else None,
-                "approved_by_name": exp.approved_by.name if exp.approved_by_id else None,
-                "approved_at": exp.approved_at.isoformat() if exp.approved_at else None,
-            })
+                "approved_by_name": approved_by_name,
+                "approved_at": approved_at,
+                "treated_by_name": exp.treated_by.name if exp.treated_by_id else None,
+                "treated_at": exp.treated_at.isoformat() if exp.treated_at else None,
+            }
+            if include_status:
+                entry["status"] = row_status
+                entry["status_label"] = row_status_label
+            rows.append(entry)
 
-        return Response({
-            "month": month_str,
-            "month_label": f"{calendar.month_name[month]} {year}",
-            "organization_name": request.user.organization.name,
-            "currency": "NGN",
+        return {
             "count": len(rows),
             "gross_total": f"{gross_sum.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):.2f}",
             "wht_total": f"{wht_sum.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):.2f}",
             "net_total": f"{net_sum.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):.2f}",
             "expenses": rows,
+        }
+
+    @action(detail=False, methods=["get"], url_path="monthly-schedule")
+    def monthly_schedule(self, request):
+        if not can_view_monthly_schedule(request.user):
+            return Response(
+                {"detail": "Only Operations, administrators, and super administrators can view the daily treated history."},
+                status=403,
+            )
+        raw_date = request.query_params.get("date")
+        raw_month = request.query_params.get("month")
+        if raw_month and str(raw_month).strip() and not (raw_date and str(raw_date).strip()):
+            try:
+                year, month, month_str = _parse_year_month(raw_month)
+            except ValueError:
+                return Response({"detail": "Choose a valid month in YYYY-MM format."}, status=400)
+            period = "month"
+            date_str = None
+            start_dt = datetime(year, month, 1, tzinfo=LAGOS_TZ)
+            end_dt = datetime(year + 1, 1, 1, tzinfo=LAGOS_TZ) if month == 12 else datetime(year, month + 1, 1, tzinfo=LAGOS_TZ)
+            month_label = f"{calendar.month_name[month]} {year}"
+            period_label = month_label
+        else:
+            try:
+                day_date = _parse_iso_date(raw_date)
+            except ValueError:
+                return Response({"detail": "Choose a valid date in YYYY-MM-DD format."}, status=400)
+            period = "day"
+            date_str = day_date.isoformat()
+            month_str = f"{day_date.year:04d}-{day_date.month:02d}"
+            start_dt = datetime(day_date.year, day_date.month, day_date.day, tzinfo=LAGOS_TZ)
+            end_dt = start_dt + timedelta(days=1)
+            month_label = f"{calendar.month_name[day_date.month]} {day_date.year}"
+            period_label = f"{day_date.day} {calendar.month_name[day_date.month]} {day_date.year}"
+
+        queryset = (
+            Expense.objects.filter(
+                organization=request.user.organization,
+                status=ExpenseStatus.TREATED,
+                treated_at__gte=start_dt,
+                treated_at__lt=end_dt,
+            )
+            .select_related("created_by", "category", "reviewed_by", "fincon_reviewed_by", "approved_by", "treated_by")
+            .prefetch_related("items")
+            .defer("requested_signature_data", "reviewed_signature_data", "approved_signature_data")
+            .order_by("treated_at", "id")
+        )
+        payload = self._build_report_payload(queryset, include_status=False, can_see_stealth=can_see_final_approver(request.user), use_treated_date=True)
+
+        return Response({
+            "period": period,
+            "date": date_str,
+            "month": month_str,
+            "period_label": period_label,
+            "month_label": month_label,
+            "organization_name": request.user.organization.name,
+            "currency": "NGN",
+            **payload,
+        })
+
+    @action(detail=False, methods=["get"], url_path="expense-history")
+    def expense_history_report(self, request):
+        if not can_view_monthly_schedule(request.user):
+            return Response(
+                {"detail": "Only Operations, administrators, and super administrators can view expense history."},
+                status=403,
+            )
+        queryset = Expense.objects.filter(organization=request.user.organization)
+        dept = request.user.department
+        if request.user.role == Role.REQUESTER:
+            queryset = queryset.filter(
+                Q(created_by=request.user) | Q(status__in=[ExpenseStatus.APPROVED, ExpenseStatus.TREATED])
+            )
+        elif request.user.role == Role.REVIEWER:
+            queryset = queryset.filter(
+                Q(created_by=request.user)
+                | ((Q(assigned_reviewer=request.user, department=dept) | Q(reviewed_by=request.user, department=dept)) & ~Q(department=""))
+                | Q(status__in=[ExpenseStatus.APPROVED, ExpenseStatus.TREATED])
+            )
+
+        raw_date = (request.query_params.get("date") or "").strip()
+        raw_month = (request.query_params.get("month") or "").strip()
+        date_str = None
+        month_str = None
+        if raw_date:
+            try:
+                day_date = _parse_iso_date(raw_date)
+            except ValueError:
+                return Response({"detail": "Choose a valid date in YYYY-MM-DD format."}, status=400)
+            period = "day"
+            date_str = day_date.isoformat()
+            month_str = f"{day_date.year:04d}-{day_date.month:02d}"
+            period_label = f"{day_date.day} {calendar.month_name[day_date.month]} {day_date.year}"
+            queryset = queryset.filter(_day_date_q(day_date))
+        elif raw_month:
+            try:
+                year, month, month_str = _parse_year_month(raw_month)
+            except ValueError:
+                return Response({"detail": "Choose a valid month in YYYY-MM format."}, status=400)
+            period = "month"
+            period_label = f"{calendar.month_name[month]} {year}"
+            queryset = queryset.filter(_month_date_q(year, month))
+        else:
+            period = "all"
+            period_label = "All Dates"
+
+        status_param = (request.query_params.get("status") or "").strip()
+        if status_param:
+            if status_param not in ExpenseStatus.values:
+                return Response({"detail": "Choose a valid expense status."}, status=400)
+            if status_param == ExpenseStatus.PENDING_FINAL_APPROVAL and not can_see_final_approver(request.user):
+                queryset = queryset.none()
+            elif status_param == ExpenseStatus.SUBMITTED and not can_see_final_approver(request.user):
+                queryset = queryset.filter(status__in=[ExpenseStatus.SUBMITTED, ExpenseStatus.PENDING_FINAL_APPROVAL])
+            else:
+                queryset = queryset.filter(status=status_param)
+
+        department_param = (request.query_params.get("department") or "").strip()
+        if department_param:
+            if department_param not in Expense.Department.values:
+                return Response({"detail": "Choose a valid department."}, status=400)
+            queryset = queryset.filter(department=department_param)
+
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(expense_number__icontains=search)
+                | Q(title__icontains=search)
+                | Q(category__name__icontains=search)
+                | Q(branch__icontains=search)
+                | Q(created_by__first_name__icontains=search)
+                | Q(created_by__last_name__icontains=search)
+                | Q(created_by__username__icontains=search)
+            )
+
+        queryset = (
+            queryset.select_related("created_by", "category", "reviewed_by", "fincon_reviewed_by", "approved_by", "treated_by")
+            .prefetch_related("items")
+            .defer("requested_signature_data", "reviewed_signature_data", "approved_signature_data")
+            .order_by("-created_at", "-id")
+        )
+        payload = self._build_report_payload(queryset, include_status=True, can_see_stealth=can_see_final_approver(request.user), use_treated_date=False)
+
+        return Response({
+            "period": period,
+            "date": date_str,
+            "month": month_str,
+            "period_label": period_label,
+            "status": status_param or "",
+            "department": department_param or "",
+            "organization_name": request.user.organization.name,
+            "currency": "NGN",
+            **payload,
         })
 
     @action(detail=False, methods=["post"], url_path="clear-history")

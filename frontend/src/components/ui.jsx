@@ -29,6 +29,7 @@ const STATUS_STYLES = {
     SUBMITTED: "bg-[#dbeafe] text-[#1e3a5f] ring-[#bfdbfe]",
     PENDING_FINAL_APPROVAL: "bg-[#eef2ff] text-[#312e81] ring-[#c7d2fe]",
     APPROVED: "bg-[#dcfce7] text-[#14532d] ring-[#bbf7d0]",
+    TREATED: "bg-[#ccfbf1] text-[#115e59] ring-[#99f6e4]",
     RETURNED: "bg-[#fef3c7] text-[#7a3d00] ring-[#fde68a]",
     REJECTED: "bg-[#fee2e2] text-[#7f1d1d] ring-[#fecaca]",
     CLOSED: "bg-[#e7e5e4] text-[#44403c] ring-[#d6d3d1]",
@@ -68,8 +69,8 @@ export function PageHeader({ title, subtitle, actions, }) {
 export function Modal({ open, title, maxWidth = "max-w-md", onClose, children, }) {
     if (!open)
         return null;
-    return (<div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/40 p-4 backdrop-blur-[2px]" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
-      <div className={`w-full ${maxWidth} max-h-[90dvh] overflow-y-auto rounded-lg border border-white/10 bg-white p-6 shadow-[0_24px_60px_rgba(14,26,46,0.22)]`} onClick={(e) => e.stopPropagation()}>
+    return (<div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/40 p-4 backdrop-blur-[2px]" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`w-full ${maxWidth} max-h-[90dvh] overflow-y-auto rounded-lg border border-white/10 bg-white p-6 shadow-[0_24px_60px_rgba(14,26,46,0.22)]`}>
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 className="font-display text-[18px] font-bold tracking-normal text-[var(--color-ink)]">
             {title}

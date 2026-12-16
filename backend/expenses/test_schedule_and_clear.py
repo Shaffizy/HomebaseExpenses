@@ -1,7 +1,9 @@
-from datetime import date
+from datetime import date, timedelta, timezone as dt_timezone
 from decimal import Decimal
 import pytest
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Department, Organization, Role, User
@@ -126,19 +128,86 @@ def org_data(settings, tmp_path):
     }
 
 
-def test_monthly_schedule_permissions_and_contents(org_data):
-    url = "/api/expenses/monthly-schedule/?month=2026-12"
+def test_operations_treat_workflow_and_daily_monthly_schedule(org_data, django_capture_on_commit_callbacks):
+    today_lagos = timezone.now().astimezone(dt_timezone(timedelta(hours=1))).date()
+    today_str = today_lagos.isoformat()
+    month_str = f"{today_lagos.year:04d}-{today_lagos.month:02d}"
 
-    # Denied for non-Operation, FinCon, Approver, Final Approver
+    # Operations staff see cross-department APPROVED expenses, never PENDING_FINAL_APPROVAL (e3)
+    for ops_user in (org_data["ops_req"], org_data["ops_rev"]):
+        list_res = api(ops_user).get("/api/expenses/")
+        assert list_res.status_code == 200
+        listed_numbers = {row["expense_number"] for row in list_res.data["results"]}
+        assert {"EXP-2026-0001", "EXP-2026-0002", "EXP-2026-0004"}.issubset(listed_numbers)
+        assert "EXP-2026-0003" not in listed_numbers
+
+    # Non-Operations roles cannot treat expenses
+    treat_e1_url = f"/api/expenses/{org_data['e1'].pk}/treat/"
+    for denied in (
+        org_data["it_req"],
+        org_data["it_rev"],
+        org_data["fincon"],
+        org_data["approver"],
+        org_data["final_approver"],
+        org_data["admin"],
+        org_data["superadmin"],
+    ):
+        assert api(denied).post(treat_e1_url).status_code == 403
+
+    # Operations cannot view or treat an IT expense awaiting stealth final approval (404 from queryset),
+    # and cannot treat their own untreated/returned expense (409 from service transition)
+    assert api(org_data["ops_req"]).post(f"/api/expenses/{org_data['e3'].pk}/treat/").status_code == 404
+    own_draft = Expense.objects.create(
+        organization=org_data["org"], created_by=org_data["ops_req"], expense_number="EXP-2026-0099",
+        title="Own Draft", category=org_data["cat"], department=Department.OPERATION, branch="Lagos",
+        total=Decimal("50.00"), status=ExpenseStatus.RETURNED,
+    )
+    assert api(org_data["ops_req"]).post(f"/api/expenses/{own_draft.pk}/treat/").status_code == 409
+    own_draft.delete()
+
+    # Untreated APPROVED expenses must NOT appear in Treated History yet
+    daily_url = f"/api/expenses/monthly-schedule/?date={today_str}"
+    monthly_url = f"/api/expenses/monthly-schedule/?month={month_str}"
+    assert api(org_data["ops_req"]).get(daily_url).data["count"] == 0
+
+    # Denied roles cannot view Treated History
     for denied in (org_data["it_req"], org_data["it_rev"], org_data["fincon"], org_data["approver"], org_data["final_approver"]):
-        assert api(denied).get(url).status_code == 403
+        assert api(denied).get(daily_url).status_code == 403
 
-    # Allowed for Operation department (Requester & Reviewer), Admin, Super Admin
+    # Operations requester treats e1 (IT expense) -> APPROVED -> TREATED
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        treat_res1 = api(org_data["ops_req"]).post(treat_e1_url)
+    assert treat_res1.status_code == 200, treat_res1.data
+    assert treat_res1.data["status"] == ExpenseStatus.TREATED
+    assert treat_res1.data["treated_by"] == org_data["ops_req"].pk
+    assert treat_res1.data["treated_by_name"] == org_data["ops_req"].name
+    assert treat_res1.data["treated_at"] is not None
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == [org_data["it_req"].email]
+    assert "treated" in mail.outbox[0].subject.lower()
+
+    # Cannot treat twice
+    assert api(org_data["ops_rev"]).post(treat_e1_url).status_code == 409
+
+    # Only e1 (treated) appears in Treated History; e2 (still APPROVED) is excluded
     for allowed in (org_data["ops_req"], org_data["ops_rev"], org_data["admin"], org_data["superadmin"]):
-        res = api(allowed).get(url)
+        res_day = api(allowed).get(daily_url)
+        assert res_day.status_code == 200, res_day.data
+        assert res_day.data["period"] == "day"
+        assert res_day.data["date"] == today_str
+        assert res_day.data["count"] == 1
+        assert [row["expense_number"] for row in res_day.data["expenses"]] == ["EXP-2026-0001"]
+
+    # Operations reviewer treats e2 (Operations expense) -> both now appear in daily & monthly Treated History
+    treat_res2 = api(org_data["ops_rev"]).post(f"/api/expenses/{org_data['e2'].pk}/treat/")
+    assert treat_res2.status_code == 200, treat_res2.data
+    assert treat_res2.data["status"] == ExpenseStatus.TREATED
+
+    for url, expected_period in ((daily_url, "day"), (monthly_url, "month")):
+        res = api(org_data["ops_rev"]).get(url)
         assert res.status_code == 200, res.data
-        assert res.data["month"] == "2026-12"
-        assert res.data["month_label"] == "December 2026"
+        assert res.data["period"] == expected_period
         assert res.data["count"] == 2
         assert res.data["gross_total"] == "1500.00"
         assert res.data["wht_total"] == "50.00"
@@ -147,15 +216,77 @@ def test_monthly_schedule_permissions_and_contents(org_data):
         assert numbers == ["EXP-2026-0001", "EXP-2026-0002"]
         assert res.data["expenses"][0]["reviewed_by_name"] == org_data["it_rev"].name
         assert res.data["expenses"][1]["reviewed_by_name"] == org_data["ops_rev"].name
+        assert res.data["expenses"][0]["treated_by_name"] == org_data["ops_req"].name
+        assert res.data["expenses"][1]["treated_by_name"] == org_data["ops_rev"].name
         assert [row["approved_by_name"] for row in res.data["expenses"]] == ["Main Approver", "Main Approver"]
-        # Stealth Final Approver & digital signature blobs must never appear in schedule
+        # Stealth Final Approver & digital signature blobs must never appear in Treated History
         payload_text = str(res.data)
         assert "Stealth" not in payload_text
         assert "final_approved" not in payload_text
         assert "signature_data" not in payload_text
 
-    # Invalid month returns 400
+    # Invalid month or date returns 400
     assert api(org_data["ops_rev"]).get("/api/expenses/monthly-schedule/?month=2026-13").status_code == 400
+    assert api(org_data["ops_rev"]).get("/api/expenses/monthly-schedule/?date=2026-02-30").status_code == 400
+
+
+def test_expense_history_report_filters_and_permissions(org_data):
+    url = "/api/expenses/expense-history/"
+
+    # Treat e1 so history contains a mix of TREATED, APPROVED, and PENDING_FINAL_APPROVAL
+    transition(org_data["e1"], org_data["ops_req"], "treat")
+
+    # Denied for non-Operations / non-Admin roles
+    for denied in (org_data["it_req"], org_data["it_rev"], org_data["fincon"], org_data["approver"], org_data["final_approver"]):
+        assert api(denied).get(url).status_code == 403
+
+    # SUPERADMIN sees all 4 org expenses and can filter by status, department, month, date, search
+    sa = api(org_data["superadmin"])
+    all_res = sa.get(url)
+    assert all_res.status_code == 200, all_res.data
+    assert all_res.data["count"] == 4
+    assert {r["expense_number"] for r in all_res.data["expenses"]} == {
+        "EXP-2026-0001", "EXP-2026-0002", "EXP-2026-0003", "EXP-2026-0004"
+    }
+
+    assert [r["expense_number"] for r in sa.get(url + "?status=TREATED").data["expenses"]] == ["EXP-2026-0001"]
+    assert [r["expense_number"] for r in sa.get(url + "?status=PENDING_FINAL_APPROVAL").data["expenses"]] == ["EXP-2026-0003"]
+    assert {r["expense_number"] for r in sa.get(url + "?department=IT").data["expenses"]} == {
+        "EXP-2026-0001", "EXP-2026-0003", "EXP-2026-0004"
+    }
+    assert [r["expense_number"] for r in sa.get(url + "?month=2026-11").data["expenses"]] == ["EXP-2026-0004"]
+    assert [r["expense_number"] for r in sa.get(url + "?date=2026-12-10").data["expenses"]] == ["EXP-2026-0002"]
+    assert [r["expense_number"] for r in sa.get(url + "?search=Stationery").data["expenses"]] == ["EXP-2026-0002"]
+
+    # ADMIN sees e3 masked as SUBMITTED (approved_by_name=None) and cannot filter PENDING_FINAL_APPROVAL
+    ad = api(org_data["admin"])
+    ad_all = ad.get(url)
+    assert ad_all.status_code == 200
+    e3_row = next(r for r in ad_all.data["expenses"] if r["expense_number"] == "EXP-2026-0003")
+    assert e3_row["status"] == ExpenseStatus.SUBMITTED
+    assert e3_row["approved_by_name"] is None
+    assert ad.get(url + "?status=PENDING_FINAL_APPROVAL").data["count"] == 0
+    assert [r["expense_number"] for r in ad.get(url + "?status=SUBMITTED").data["expenses"]] == ["EXP-2026-0003"]
+
+    # Operations staff see APPROVED and TREATED across departments, never PENDING_FINAL_APPROVAL
+    ops_res = api(org_data["ops_req"]).get(url)
+    assert ops_res.status_code == 200
+    assert {r["expense_number"] for r in ops_res.data["expenses"]} == {
+        "EXP-2026-0001", "EXP-2026-0002", "EXP-2026-0004"
+    }
+
+    # Main /api/expenses/ list also supports ?department=IT
+    dept_list = sa.get("/api/expenses/?department=IT")
+    assert dept_list.status_code == 200
+    assert {r["expense_number"] for r in dept_list.data["results"]} == {
+        "EXP-2026-0001", "EXP-2026-0003", "EXP-2026-0004"
+    }
+
+    # Invalid filter values return 400
+    assert sa.get(url + "?date=2026-02-30").status_code == 400
+    assert sa.get(url + "?month=2026-13").status_code == 400
+    assert sa.get(url + "?status=BOGUS").status_code == 400
+    assert sa.get(url + "?department=BOGUS").status_code == 400
 
 
 def test_clear_history_permissions_and_month_vs_all_scopes(org_data):

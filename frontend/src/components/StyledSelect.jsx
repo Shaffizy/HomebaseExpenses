@@ -22,7 +22,7 @@ export function StyledSelect({
             >
                 <Select.Trigger
                     aria-label={label}
-                    className={`group flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-[var(--color-line)] bg-white px-3.5 py-2.5 text-left text-sm shadow-[0_1px_2px_rgba(14,26,46,0.04)] transition hover:border-black/25 focus:border-[var(--color-rust)] focus:outline-none focus:ring-2 focus:ring-[var(--color-rust)]/15 disabled:cursor-not-allowed disabled:bg-[var(--color-linen)] disabled:opacity-60 ${
+                    className={`group flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-[var(--color-line)] bg-white px-3.5 py-2.5 text-left text-sm shadow-[0_1px_2px_rgba(14,26,46,0.04)] transition-colors hover:border-black/25 focus:border-[var(--color-rust)] focus:outline-none focus:ring-2 focus:ring-[var(--color-rust)]/15 disabled:cursor-not-allowed disabled:bg-[var(--color-linen)] disabled:opacity-60 ${
                         isEmpty ? "font-medium text-black/50" : "font-semibold text-[var(--color-ink)]"
                     }`}
                 >

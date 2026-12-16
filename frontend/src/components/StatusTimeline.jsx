@@ -23,6 +23,7 @@ const DOT = {
     SUBMITTED: "bg-[#60a5fa]",
     PENDING_FINAL_APPROVAL: "bg-[#4f46e5]",
     APPROVED: "bg-[#22c55e]",
+    TREATED: "bg-[#14b8a6]",
     RETURNED: "bg-[#f59e0b]",
     REJECTED: "bg-[#ef4444]",
     CLOSED: "bg-[#a8a29e]",

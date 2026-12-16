@@ -13,7 +13,7 @@ from django.template.loader import render_to_string
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 
-from accounts.models import Department, Role
+from accounts.models import Department, Role, User
 from .models import ExpenseStatus
 
 logger = logging.getLogger(__name__)
@@ -73,6 +73,29 @@ def public_expense_url(expense):
 
 
 
+def _deliver_email(expense_pk: int, recipient, subject: str, template: str, details: dict) -> None:
+    address = recipient.email
+    if not address:
+        logger.warning("Missing notification email for expense %s user %s", expense_pk, recipient.pk)
+        return
+    try:
+        text = render_to_string(f"expenses/email/{template}.txt", details)
+        html = render_to_string(f"expenses/email/{template}.html", details)
+        message = EmailMultiAlternatives(
+            subject=subject,
+            body=text,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[address],
+        )
+        message.attach_alternative(html, "text/html")
+        _attach_company_logo(message)
+        message.send(using="transactional")
+    except Exception:
+        # The expense is already committed; never imply that submission
+        # failed and encourage a duplicate submission after an SMTP error.
+        logger.exception("Expense %s notification failed for user %s", expense_pk, recipient.pk)
+
+
 def notify_next_role(expense):
     if expense.status not in {
         ExpenseStatus.IN_REVIEW,
@@ -80,6 +103,7 @@ def notify_next_role(expense):
         ExpenseStatus.SUBMITTED,
         ExpenseStatus.PENDING_FINAL_APPROVAL,
         ExpenseStatus.APPROVED,
+        ExpenseStatus.TREATED,
         ExpenseStatus.RETURNED,
         ExpenseStatus.REJECTED,
     }:
@@ -165,10 +189,6 @@ def notify_next_role(expense):
     else:
         recipients = ((requester, False),)
     for recipient, confirmation in recipients:
-        address = recipient.email
-        if not address:
-            logger.warning("Missing notification email for expense %s user %s", expense.pk, recipient.pk)
-            continue
         details = {**context, "confirmation": confirmation, "status": expense.get_status_display()}
         subject = f"Homebase: expense {expense.expense_number} " + (
             "submitted successfully" if confirmation else f"requires your {context['stage']}")
@@ -176,21 +196,25 @@ def notify_next_role(expense):
             subject = f"Homebase: expense {expense.expense_number} {expense.get_status_display().lower()}"
         if settings.EMAIL_TEST_MODE:
             subject = "[TEST] " + subject
-        try:
-            template = "submission" if submitted else "decision"
-            text = render_to_string(f"expenses/email/{template}.txt", details)
-            html = render_to_string(f"expenses/email/{template}.html", details)
-            message = EmailMultiAlternatives(
-                subject=subject,
-                body=text,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                to=[address],
-            )
-            message.attach_alternative(
-                html, "text/html")
-            _attach_company_logo(message)
-            message.send(using="transactional")
-        except Exception:
-            # The expense is already committed; never imply that submission
-            # failed and encourage a duplicate submission after an SMTP error.
-            logger.exception("Expense %s notification failed for user %s", expense.pk, recipient.pk)
+        template = "submission" if submitted else "decision"
+        _deliver_email(expense.pk, recipient, subject, template, details)
+
+    if expense.status == ExpenseStatus.APPROVED:
+        ops_users = User.objects.filter(
+            organization_id=expense.organization_id,
+            is_active=True,
+            department=Department.OPERATION,
+            role__in=(Role.REQUESTER, Role.REVIEWER),
+        ).exclude(pk=requester.pk).order_by("pk")
+        for ops_user in ops_users:
+            ops_subject = f"Homebase: expense {expense.expense_number} requires Operations treatment"
+            if settings.EMAIL_TEST_MODE:
+                ops_subject = "[TEST] " + ops_subject
+            ops_details = {
+                **context,
+                "confirmation": False,
+                "approver": ops_user.name,
+                "stage": "Operations treatment",
+                "status": "Awaiting Operations treatment",
+            }
+            _deliver_email(expense.pk, ops_user, ops_subject, "submission", ops_details)

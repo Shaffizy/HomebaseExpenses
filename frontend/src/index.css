@@ -17,12 +17,14 @@
   --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
-html { font-family: var(--font-body); background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+html { font-family: var(--font-body); background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; scrollbar-gutter: stable; }
 body { margin: 0; }
+body[data-scroll-locked] { margin-right: 0 !important; padding-right: 0 !important; }
 * { box-sizing: border-box; letter-spacing: 0; }
 ::selection { background: #fee2e2; }
 :focus-visible { outline: 2px solid var(--color-rust); outline-offset: 3px; }
 button, input, textarea, select { font: inherit; }
+button:not(:disabled) { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
 .login-input { min-height: 48px; padding: 14px 16px; line-height: 1.5; }

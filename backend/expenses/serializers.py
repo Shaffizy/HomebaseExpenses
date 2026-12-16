@@ -139,6 +139,9 @@ class ExpenseSerializer(serializers.ModelSerializer):
         source="final_approved_by.name", read_only=True, default=None
     )
     final_approved_at = serializers.DateTimeField(read_only=True)
+    treated_by = serializers.PrimaryKeyRelatedField(read_only=True)
+    treated_by_name = serializers.CharField(source="treated_by.name", read_only=True, default=None)
+    treated_at = serializers.DateTimeField(read_only=True)
     can_act = serializers.SerializerMethodField()
 
     def get_can_act(self, expense):
@@ -223,6 +226,9 @@ class ExpenseSerializer(serializers.ModelSerializer):
             "final_approved_by",
             "final_approved_by_name",
             "final_approved_at",
+            "treated_by",
+            "treated_by_name",
+            "treated_at",
             "can_act",
         ]
         read_only_fields = [
@@ -242,6 +248,7 @@ class ExpenseSerializer(serializers.ModelSerializer):
             "assigned_approver_name",
             "assigned_final_approver_name",
             "final_approved_by_name",
+            "treated_by_name",
             "created_at",
             "updated_at",
         ]

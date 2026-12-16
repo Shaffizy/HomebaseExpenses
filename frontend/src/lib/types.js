@@ -5,6 +5,7 @@ export const STATUS_LABELS = {
     SUBMITTED: "Awaiting approval",
     PENDING_FINAL_APPROVAL: "Awaiting final approval",
     APPROVED: "Approved",
+    TREATED: "Treated",
     RETURNED: "Returned",
     REJECTED: "Rejected",
     CLOSED: "Closed",
@@ -15,6 +16,7 @@ export const ALL_STATUSES = [
     "IN_FINCON_REVIEW",
     "SUBMITTED",
     "APPROVED",
+    "TREATED",
     "RETURNED",
     "REJECTED",
     "CLOSED",
@@ -26,6 +28,7 @@ export const ALL_STATUSES_WITH_FINAL = [
     "SUBMITTED",
     "PENDING_FINAL_APPROVAL",
     "APPROVED",
+    "TREATED",
     "RETURNED",
     "REJECTED",
     "CLOSED",
@@ -57,3 +60,19 @@ export function canPrintExpenseSchedule(user) {
     if (!user) return false;
     return isAdminRole(user.role) || user.department === "Operation";
 }
+export function isOperationsUser(user) {
+    return Boolean(user && user.department === "Operation" && ["REQUESTER", "REVIEWER"].includes(user.role));
+}
+export function isTicketPrintable(status) {
+    return status === "APPROVED" || status === "TREATED";
+}
+export const DEPARTMENTS = [
+    "IT",
+    "Internal Control",
+    "FinCon",
+    "Marketing",
+    "Human Resources",
+    "Risk Control",
+    "Legal",
+    "Operation",
+];

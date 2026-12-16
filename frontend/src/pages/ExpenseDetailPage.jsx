@@ -74,7 +74,7 @@ export function ExpenseDetailPage() {
             {isEditable && !editing && (<button onClick={() => setEditing(true)} className="rounded-full bg-[var(--color-ink)] px-4 py-2 text-sm font-bold text-white hover:bg-[var(--color-ink-soft)]">
                 Edit expense
               </button>)}
-            <ExpenseActions expense={expense} role={user?.role}/>
+            <ExpenseActions expense={expense} role={user?.role} placement="header"/>
             <ExpensePrint expense={expense}/>
             <ExpenseDownload expense={expense}/>
             <Link to="/expenses" className="rounded-full border border-[var(--color-line)] bg-white px-4 py-2 text-sm font-bold text-[var(--color-ink)] hover:bg-[var(--color-linen)]">
@@ -169,6 +169,15 @@ export function ExpenseDetailPage() {
                     </dd>
                   </div>
                 )}
+                {expense.treated_by_name && (
+                  <div>
+                    <dt className="font-mono text-[11px] font-bold uppercase tracking-normal text-black/40">Treated by (Operations)</dt>
+                    <dd className="mt-1 text-sm font-semibold text-[var(--color-ink)]">
+                      {expense.treated_by_name}
+                      {expense.treated_at ? ` · ${new Date(expense.treated_at).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}` : ""}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt className="font-mono text-[11px] font-bold uppercase tracking-normal text-black/40">Created</dt>
                   <dd className="mt-1 text-sm font-semibold text-[var(--color-ink)]">
@@ -239,6 +248,7 @@ export function ExpenseDetailPage() {
                   </tfoot>
                 </table>
               </div>
+              <ExpenseActions expense={expense} role={user?.role} placement="bottom"/>
             </Card>
 
             <ExpenseEvidence expenseId={expense.id} editable={isEditable}/>

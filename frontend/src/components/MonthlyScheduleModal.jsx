@@ -1,16 +1,17 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Download, LoaderCircle, Printer } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import toast from "../lib/notifications";
 import { errorMessage, getMonthlySchedule } from "../lib/api";
 import { ErrorState, Modal, Spinner, formatMoney } from "./ui";
 
-function currentLagosMonth() {
+function currentLagosDate() {
     return new Intl.DateTimeFormat("en-CA", {
         timeZone: "Africa/Lagos",
         year: "numeric",
         month: "2-digit",
+        day: "2-digit",
     }).format(new Date());
 }
 
@@ -60,19 +61,22 @@ function PrintableSchedule({ schedule, logoUrl }) {
         dateStyle: "medium",
         timeStyle: "short",
     });
+    const periodTag = schedule.period === "day" ? "DAILY" : "MONTHLY";
+    const periodLabel = schedule.period_label || schedule.month_label;
+    const periodValue = schedule.period === "day" ? schedule.date : schedule.month;
     return (
         <main>
             <header>
                 <span className="bank-mark"><img src={logoUrl} alt="Homebase Mortgage Bank" /></span>
                 <div>
                     <h1>HOMEBASE MORTGAGE BANK LTD</h1>
-                    <h2>MONTHLY APPROVED EXPENSE SCHEDULE &mdash; {schedule.month_label}</h2>
+                    <h2>{periodTag} TREATED EXPENSE HISTORY &mdash; {periodLabel}</h2>
                 </div>
             </header>
             <section className="meta">
                 <div><strong>Organisation:</strong> <span>{schedule.organization_name}</span></div>
-                <div><strong>Period:</strong> <span>{schedule.month_label} ({schedule.month})</span></div>
-                <div><strong>Approved Count:</strong> <span>{schedule.count}</span></div>
+                <div><strong>Period:</strong> <span>{periodLabel} ({periodValue})</span></div>
+                <div><strong>Treated Count:</strong> <span>{schedule.count}</span></div>
                 <div><strong>Generated:</strong> <span>{generatedAt} (Lagos time)</span></div>
             </section>
             <table>
@@ -129,32 +133,34 @@ function PrintableSchedule({ schedule, logoUrl }) {
                 </tbody>
                 <tfoot>
                     <tr>
-                        <td colSpan={9} className="label">TOTAL ({schedule.count} APPROVED EXPENSES)</td>
+                        <td colSpan={9} className="label">TOTAL ({schedule.count} TREATED EXPENSES)</td>
                         <td className="number">{money(schedule.gross_total)}</td>
                         <td className="number">-{money(schedule.wht_total)}</td>
                         <td className="number">{money(schedule.net_total)}</td>
                     </tr>
                 </tfoot>
             </table>
-            <section className="signoff-section">
-                <p className="signoff-title">Operations Physical Sign-Off (Wet-Ink Signatures Only)</p>
-                <div className="signoff-grid">
-                    <div className="signoff-col">
-                        <strong>Operations Review</strong>
-                        <div className="signoff-line">Name:</div>
-                        <div className="signoff-line">Signature:</div>
-                        <div className="signoff-line">Date:</div>
+            {schedule.expenses.length > 0 && (
+                <section className="signoff-section">
+                    <p className="signoff-title">Operations Physical Sign-Off (Treated Expenses Only — Wet-Ink Signatures)</p>
+                    <div className="signoff-grid">
+                        <div className="signoff-col">
+                            <strong>Operations Review</strong>
+                            <div className="signoff-line">Name:</div>
+                            <div className="signoff-line">Signature:</div>
+                            <div className="signoff-line">Date:</div>
+                        </div>
+                        <div className="signoff-col">
+                            <strong>Operations Approve</strong>
+                            <div className="signoff-line">Name:</div>
+                            <div className="signoff-line">Signature:</div>
+                            <div className="signoff-line">Date:</div>
+                        </div>
                     </div>
-                    <div className="signoff-col">
-                        <strong>Operations Approve</strong>
-                        <div className="signoff-line">Name:</div>
-                        <div className="signoff-line">Signature:</div>
-                        <div className="signoff-line">Date:</div>
-                    </div>
-                </div>
-            </section>
+                </section>
+            )}
             <p className="footer-note">
-                Consolidated monthly schedule of approved expenses for physical sign-off. Individual electronic approval records remain stored in the portal.
+                Consolidated {schedule.period === "day" ? "daily" : "monthly"} history of treated expenses for physical Operations sign-off. Individual electronic approval records remain stored in the portal.
             </p>
         </main>
     );
@@ -163,9 +169,12 @@ function PrintableSchedule({ schedule, logoUrl }) {
 async function createSchedulePdf(schedule, logoData) {
     const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
     const doc = new jsPDF({ format: "a4", orientation: "landscape", unit: "mm" });
+    const periodTag = schedule.period === "day" ? "Daily" : "Monthly";
+    const periodLabel = schedule.period_label || schedule.month_label;
+    const periodValue = schedule.period === "day" ? schedule.date : schedule.month;
     doc.setProperties({
-        title: `Monthly Expense Schedule ${schedule.month}`,
-        subject: "Homebase Mortgage Bank Monthly Approved Expense Schedule",
+        title: `${periodTag} Treated Expense History ${periodValue}`,
+        subject: `Homebase Mortgage Bank ${periodTag} Treated Expense History`,
     });
     const top = 10;
     if (logoData) {
@@ -185,7 +194,7 @@ async function createSchedulePdf(schedule, logoData) {
     doc.text("HOMEBASE MORTGAGE BANK LTD", 148.5, top + 2, { align: "center" });
     doc.setFontSize(9);
     doc.setTextColor(82, 82, 91);
-    doc.text(`MONTHLY APPROVED EXPENSE SCHEDULE — ${schedule.month_label.toUpperCase()}`, 148.5, top + 6.8, { align: "center" });
+    doc.text(`${periodTag.toUpperCase()} TREATED EXPENSE HISTORY — ${periodLabel.toUpperCase()}`, 148.5, top + 6.8, { align: "center" });
 
     const generatedAt = new Date().toLocaleString("en-NG", {
         timeZone: "Africa/Lagos",
@@ -201,8 +210,8 @@ async function createSchedulePdf(schedule, logoData) {
             { content: "ORGANISATION:", styles: { textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: 7 } },
             { content: schedule.organization_name, styles: { textColor: [11, 37, 69], font: "times", fontStyle: "bold", fontSize: 8.5 } },
             { content: "PERIOD:", styles: { textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: 7 } },
-            { content: `${schedule.month_label} (${schedule.month})`, styles: { textColor: [11, 37, 69], font: "times", fontStyle: "bold", fontSize: 8.5 } },
-            { content: "COUNT:", styles: { textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: 7 } },
+            { content: `${periodLabel} (${periodValue})`, styles: { textColor: [11, 37, 69], font: "times", fontStyle: "bold", fontSize: 8.5 } },
+            { content: "TREATED:", styles: { textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: 7 } },
             { content: String(schedule.count), styles: { textColor: [11, 37, 69], font: "times", fontStyle: "bold", fontSize: 8.5 } },
             { content: "GENERATED:", styles: { textColor: [82, 82, 91], font: "helvetica", fontStyle: "bold", fontSize: 7 } },
             { content: generatedAt, styles: { textColor: [11, 37, 69], font: "times", fontStyle: "bold", fontSize: 8 } },
@@ -226,7 +235,7 @@ async function createSchedulePdf(schedule, logoData) {
     ]);
 
     rows.push([
-        { content: `TOTAL (${schedule.count} APPROVED EXPENSES)`, colSpan: 9, styles: { halign: "right", font: "helvetica", fontStyle: "bold", textColor: [82, 82, 91], fillColor: [248, 250, 252] } },
+        { content: `TOTAL (${schedule.count} TREATED EXPENSES)`, colSpan: 9, styles: { halign: "right", font: "helvetica", fontStyle: "bold", textColor: [82, 82, 91], fillColor: [248, 250, 252] } },
         { content: money(schedule.gross_total), styles: { halign: "right", font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } },
         { content: "-" + money(schedule.wht_total), styles: { halign: "right", font: "courier", fontStyle: "bold", textColor: [185, 28, 28], fillColor: [248, 250, 252] } },
         { content: money(schedule.net_total), styles: { halign: "right", font: "courier", fontStyle: "bold", textColor: [11, 37, 69], fillColor: [248, 250, 252] } },
@@ -272,40 +281,42 @@ async function createSchedulePdf(schedule, logoData) {
         },
     });
 
-    autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 6,
-        margin: { left: 10, right: 10, top: 10, bottom: 12 },
-        head: [[{ content: "OPERATIONS PHYSICAL SIGN-OFF (WET-INK SIGNATURES ONLY)", colSpan: 2 }]],
-        body: [
-            ["OPERATIONS REVIEW", "OPERATIONS APPROVE"],
-            ["Name: _____________________________________________", "Name: _____________________________________________"],
-            ["Signature: __________________________________________", "Signature: __________________________________________"],
-            ["Date: ______________________________________________", "Date: ______________________________________________"],
-        ],
-        theme: "grid",
-        rowPageBreak: "avoid",
-        headStyles: {
-            font: "helvetica",
-            fontStyle: "bold",
-            fontSize: 7.5,
-            fillColor: [243, 244, 246],
-            textColor: [82, 82, 91],
-        },
-        styles: {
-            font: "helvetica",
-            fontSize: 7.5,
-            cellPadding: { top: 2.2, bottom: 2.2, left: 2.5, right: 2.5 },
-            lineColor: [100, 116, 139],
-            lineWidth: 0.15,
-            textColor: [51, 65, 85],
-        },
-        didParseCell: (data) => {
-            if (data.section === "body" && data.row.index === 0) {
-                data.cell.styles.fontStyle = "bold";
-                data.cell.styles.textColor = [17, 24, 39];
-            }
-        },
-    });
+    if (schedule.expenses.length > 0) {
+        autoTable(doc, {
+            startY: doc.lastAutoTable.finalY + 6,
+            margin: { left: 10, right: 10, top: 10, bottom: 12 },
+            head: [[{ content: "OPERATIONS PHYSICAL SIGN-OFF (TREATED EXPENSES ONLY — WET-INK SIGNATURES)", colSpan: 2 }]],
+            body: [
+                ["OPERATIONS REVIEW", "OPERATIONS APPROVE"],
+                ["Name: _____________________________________________", "Name: _____________________________________________"],
+                ["Signature: __________________________________________", "Signature: __________________________________________"],
+                ["Date: ______________________________________________", "Date: ______________________________________________"],
+            ],
+            theme: "grid",
+            rowPageBreak: "avoid",
+            headStyles: {
+                font: "helvetica",
+                fontStyle: "bold",
+                fontSize: 7.5,
+                fillColor: [243, 244, 246],
+                textColor: [82, 82, 91],
+            },
+            styles: {
+                font: "helvetica",
+                fontSize: 7.5,
+                cellPadding: { top: 2.2, bottom: 2.2, left: 2.5, right: 2.5 },
+                lineColor: [100, 116, 139],
+                lineWidth: 0.15,
+                textColor: [51, 65, 85],
+            },
+            didParseCell: (data) => {
+                if (data.section === "body" && data.row.index === 0) {
+                    data.cell.styles.fontStyle = "bold";
+                    data.cell.styles.textColor = [17, 24, 39];
+                }
+            },
+        });
+    }
 
     const pages = doc.getNumberOfPages();
     for (let page = 1; page <= pages; page++) {
@@ -313,19 +324,20 @@ async function createSchedulePdf(schedule, logoData) {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7);
         doc.setTextColor(82, 82, 91);
-        doc.text(`Monthly Approved Expense Schedule (${schedule.month}) | Page ${page} of ${pages}`, 148.5, doc.internal.pageSize.getHeight() - 5, { align: "center" });
+        doc.text(`${periodTag} Treated Expense History (${periodValue}) | Page ${page} of ${pages}`, 148.5, doc.internal.pageSize.getHeight() - 5, { align: "center" });
     }
     return doc;
 }
 
 export function MonthlyScheduleModal({ open, onClose }) {
-    const [month, setMonth] = useState(currentLagosMonth);
+    const [date, setDate] = useState(currentLagosDate);
     const [downloading, setDownloading] = useState(false);
 
     const scheduleQuery = useQuery({
-        queryKey: ["monthly-schedule", month],
-        queryFn: () => getMonthlySchedule(month),
+        queryKey: ["monthly-schedule", "day", date],
+        queryFn: () => getMonthlySchedule({ date }),
         enabled: open,
+        placeholderData: keepPreviousData,
     });
 
     const schedule = scheduleQuery.data;
@@ -334,7 +346,7 @@ export function MonthlyScheduleModal({ open, onClose }) {
         if (!schedule) return;
         const preview = window.open("", "_blank");
         if (!preview) {
-            toast.error("Allow popups to open the monthly schedule.");
+            toast.error("Allow popups to open the daily treated history.");
             return;
         }
         preview.opener = null;
@@ -342,14 +354,14 @@ export function MonthlyScheduleModal({ open, onClose }) {
             <PrintableSchedule schedule={schedule} logoUrl={new URL("/homebase-logo.png", window.location.origin).href} />
         );
         preview.document.write(
-            '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Monthly Expense Schedule</title><style>' +
+            '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Daily Treated History</title><style>' +
             schedulePrintStyles +
             '</style></head><body><nav><button id="print" type="button">Print / Save as PDF</button><button id="close" type="button">Close</button></nav>' +
             markup +
             "</body></html>"
         );
         preview.document.close();
-        preview.document.title = `Monthly Schedule ${schedule.month}`;
+        preview.document.title = `Daily Treated History ${schedule.date}`;
         preview.document.getElementById("print").addEventListener("click", async () => {
             await Promise.all(Array.from(preview.document.images, async (img) => {
                 try { await img.decode(); } catch { /* Keep printable without logo. */ }
@@ -370,10 +382,10 @@ export function MonthlyScheduleModal({ open, onClose }) {
                 if (res.ok) logo = new Uint8Array(await res.arrayBuffer());
             } catch { /* Proceed without logo if fetch fails. */ }
             const doc = await createSchedulePdf(schedule, logo);
-            doc.save(`Homebase-Expenses-Schedule-${schedule.month}.pdf`);
-            toast.success("Monthly expense schedule downloaded");
+            doc.save(`Homebase-Daily-Treated-${schedule.date}.pdf`);
+            toast.success("Daily treated history downloaded");
         } catch (err) {
-            toast.error(errorMessage(err) || "Unable to generate schedule PDF.");
+            toast.error(errorMessage(err) || "Unable to generate daily treated history PDF.");
         } finally {
             setDownloading(false);
         }
@@ -381,19 +393,21 @@ export function MonthlyScheduleModal({ open, onClose }) {
 
     if (!open) return null;
 
+    const periodLabel = schedule?.period_label || schedule?.date || date;
+
     return (
-        <Modal open={open} title="Monthly Expense Schedule" maxWidth="max-w-5xl" onClose={onClose}>
+        <Modal open={open} title="Daily Treated History" maxWidth="max-w-5xl" onClose={onClose}>
             <div className="space-y-4">
                 <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--color-line)] pb-4">
                     <div>
-                        <label htmlFor="schedule-month" className="mb-1.5 block text-xs font-bold uppercase tracking-normal text-black/55">
-                            Select Month
+                        <label htmlFor="schedule-date" className="mb-1.5 block text-xs font-bold uppercase tracking-normal text-black/55">
+                            Select Day
                         </label>
                         <input
-                            id="schedule-month"
-                            type="month"
-                            value={month}
-                            onChange={(e) => setMonth(e.target.value || currentLagosMonth())}
+                            id="schedule-date"
+                            type="date"
+                            value={date}
+                            onChange={(e) => setDate(e.target.value || currentLagosDate())}
                             className="rounded-lg border border-[var(--color-line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--color-ink)]"
                         />
                     </div>
@@ -404,7 +418,7 @@ export function MonthlyScheduleModal({ open, onClose }) {
                             onClick={handlePrint}
                             className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-line)] bg-white px-4 py-2 text-sm font-semibold text-[var(--color-ink)] hover:bg-[var(--color-linen)] disabled:opacity-40"
                         >
-                            <Printer size={16} />Print schedule
+                            <Printer size={16} />Print history
                         </button>
                         <button
                             type="button"
@@ -418,19 +432,20 @@ export function MonthlyScheduleModal({ open, onClose }) {
                     </div>
                 </div>
 
+                <div className={`min-h-[240px] transition-opacity ${scheduleQuery.isPlaceholderData ? "opacity-60" : ""}`}>
                 {scheduleQuery.isLoading ? (
                     <div className="flex justify-center py-12"><Spinner /></div>
                 ) : scheduleQuery.isError ? (
                     <ErrorState message={errorMessage(scheduleQuery.error)} onRetry={() => scheduleQuery.refetch()} />
                 ) : schedule && schedule.count === 0 ? (
                     <p className="rounded-lg border border-dashed border-[var(--color-line)] bg-[var(--color-paper)] px-6 py-10 text-center text-sm text-black/55">
-                        No approved expenses found for {schedule.month_label}.
+                        No treated expenses found for {periodLabel}.
                     </p>
                 ) : schedule && (
-                    <>
+                    <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-linen)]/70 p-3.5 text-sm sm:grid-cols-4">
                             <div>
-                                <p className="text-[11px] font-bold uppercase text-black/50">Approved Expenses</p>
+                                <p className="text-[11px] font-bold uppercase text-black/50">Treated Expenses</p>
                                 <p className="mt-0.5 font-mono text-base font-extrabold text-[var(--color-ink)]">{schedule.count}</p>
                             </div>
                             <div>
@@ -487,10 +502,11 @@ export function MonthlyScheduleModal({ open, onClose }) {
                             </table>
                         </div>
                         <p className="text-xs text-black/55">
-                            Printing or downloading the PDF includes physical wet-ink sign-off lines (Operations Review and Operations Approve) underneath the schedule.
+                            Only expenses marked as Treated by Operations on the selected day appear here. Printing or downloading the PDF includes physical wet-ink sign-off lines (Operations Review and Operations Approve) underneath.
                         </p>
-                    </>
+                    </div>
                 )}
+                </div>
             </div>
         </Modal>
     );

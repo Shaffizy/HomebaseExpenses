@@ -112,11 +112,13 @@ On the server:
 
 On the server: stop `HB-expenses-api`, pull `main`, run `manage.py migrate`, rebuild `frontend` (`npm ci; npm run build`), and start `HB-expenses-api`.
 
-## Operations Monthly Schedule, Super Admin Clear History & Ticket Fill-In Contrast (2026-12-16)
+## Operations Treatment Workflow, Daily/Monthly Treated History & Clear History (2026-12-16)
 
+- **Final Workflow Step (`APPROVED -> TREATED`)**: Added `POST /api/expenses/<id>/treat/` and `TREATED` status (`Treated`). Once an expense is `APPROVED`, any active user in the `Operation` department sees it in their **Expenses to treat** queue and **To treat** filter and sees the **Mark as Treated ✓** action underneath the expense details.
+- **Separate Daily Treated History**: `GET /api/expenses/monthly-schedule/` (`?date=YYYY-MM-DD`, defaulting to today in Lagos time) and the **Daily Treated History** modal list strictly **treated** (`TREATED`) expenses for the selected day, with `Requested By`, `Reviewed By`, and `Approved By` grouped on the left and the two wet-ink Operations physical sign-off blocks (`Operations Review` and `Operations Approve`) rendered only when treated expenses exist.
+- **Separate Filterable Expense History**: Added `GET /api/expenses/expense-history/` (and the **Expense history** modal on Dashboard & Expenses) for `SUPERADMIN`, `ADMIN`, and `Operation` users to filter by all dates / daily / monthly, status, department, and search, and print or download PDF without mixing in Operations sign-off lines.
 - **Super Admin Clear Expense History**: Added `POST /api/expenses/clear-history/` (and **Clear history** modal on Expenses) restricted to `SUPERADMIN` with password confirmation to delete all expenses/history (and reset sequence) or a selected month.
-- **Monthly Approved Expense Schedule**: Added `GET /api/expenses/monthly-schedule/?month=YYYY-MM` (and **Monthly schedule** modal on Expenses) for `Operation` department users, `ADMIN`, and `SUPERADMIN` to print or download a consolidated A4 landscape spreadsheet (including `Reviewed By` and `Approved By` columns) of all approved expenses for the month with two physical wet-ink sign-off blocks underneath (`Operations Review` and `Operations Approve`).
-- **Printed & PDF Ticket Updates**: Upgraded filled-in data typography to deep navy serif/monospace contrasting cleanly against muted slate template labels (with no Operations sign-off box on individual tickets).
-- No database migrations are required for this update.
+- **Single Ticket Styling**: Contrasting deep-navy serif/monospace fill-in typography on single-page A5 landscape printed and downloadable PDF tickets (with no Operations sign-off box on individual tickets; printable for both `APPROVED` and `TREATED` expenses).
+- Adds migration `expenses.0017_expense_treated_at_expense_treated_by_and_more`.
 
-On the server: pull `main`, rebuild `frontend` (`npm ci; npm run build`), and restart `HB-expenses-api`.
+On the server: stop `HB-expenses-api`, pull `main`, run `manage.py migrate`, rebuild `frontend` (`npm ci; npm run build`), and start `HB-expenses-api`.

@@ -1,12 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { FileSpreadsheet, Trash2 } from "lucide-react";
+import { FileSpreadsheet, History, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { errorMessage, listExpenses } from "../lib/api";
-import { STATUS_LABELS, canPrintExpenseSchedule, statusesForRole } from "../lib/types";
+import { DEPARTMENTS, STATUS_LABELS, canPrintExpenseSchedule, isOperationsUser, statusesForRole } from "../lib/types";
 import { StyledSelect } from "../components/StyledSelect";
 import { ExpenseDownload } from "../components/ExpenseDownload";
+import { ExpenseHistoryModal } from "../components/ExpenseHistoryModal";
 import { MonthlyScheduleModal } from "../components/MonthlyScheduleModal";
 import { ClearHistoryModal } from "../components/ClearHistoryModal";
 import { Card, EmptyState, ErrorState, PageHeader, Spinner, StatusBadge, formatMoney, } from "../components/ui";
@@ -24,24 +25,31 @@ export function ExpensesPage() {
     const [searchInput, setSearchInput] = useState("");
     const search = useDebounced(searchInput);
     const [status, setStatus] = useState("");
+    const [department, setDepartment] = useState("");
     const [page, setPage] = useState(1);
+    const [historyOpen, setHistoryOpen] = useState(false);
     const [scheduleOpen, setScheduleOpen] = useState(false);
     const [clearOpen, setClearOpen] = useState(false);
     const searchPending = searchInput !== search;
     const query = useQuery({
-        queryKey: ["expenses", { page, search, status }],
-        queryFn: () => listExpenses({ page, search, status: status }),
+        queryKey: ["expenses", { page, search, status, department }],
+        queryFn: () => listExpenses({ page, search, status, department }),
+        placeholderData: keepPreviousData,
     });
     const totalPages = Math.max(1, Math.ceil((query.data?.count ?? 0) / PAGE_SIZE));
     const canSchedule = canPrintExpenseSchedule(user);
+    const isOps = isOperationsUser(user);
     const isSuperAdmin = user?.role === "SUPERADMIN";
     return (<div>
       <PageHeader title="Expenses" subtitle="Search, filter, and open any expense in your organisation." actions={<>
-            {canSchedule && (
-              <button type="button" onClick={() => setScheduleOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-[var(--color-line)] bg-white px-4 py-2.5 text-sm font-bold text-[var(--color-ink)] hover:bg-[var(--color-linen)]">
-                <FileSpreadsheet size={16}/>Monthly schedule
+            {canSchedule && (<>
+              <button type="button" onClick={() => setHistoryOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-[var(--color-line)] bg-white px-4 py-2.5 text-sm font-bold text-[var(--color-ink)] hover:bg-[var(--color-linen)]">
+                <History size={16}/>Expense history
               </button>
-            )}
+              <button type="button" onClick={() => setScheduleOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-4 py-2.5 text-sm font-bold text-[#115e59] hover:bg-teal-100">
+                <FileSpreadsheet size={16}/>Daily treated
+              </button>
+            </>)}
             {isSuperAdmin && (
               <button type="button" onClick={() => setClearOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-[var(--color-wine)] hover:bg-red-100">
                 <Trash2 size={16}/>Clear history
@@ -60,13 +68,25 @@ export function ExpensesPage() {
           <input value={searchInput} onChange={(e) => { setSearchInput(e.target.value); setPage(1); }} placeholder="Search number, name, department..." className="w-[300px] rounded-full border border-[var(--color-line)] bg-white py-2.5 pl-9 pr-4 text-sm font-medium text-[var(--color-ink)] placeholder:text-black/35 focus:border-[var(--color-rust)] focus:outline-none focus:ring-2 focus:ring-[var(--color-rust)]/15"/>
         </div>
         <StyledSelect className="w-52 max-w-full" label="Expense status" value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: "", label: "All statuses" }, ...statusesForRole(user?.role).map((s) => ({ value: s, label: STATUS_LABELS[s] }))]}/>
+        {canSchedule && (
+          <StyledSelect className="w-52 max-w-full" label="Department filter" value={department} onChange={(value) => { setDepartment(value); setPage(1); }} options={[{ value: "", label: "All departments" }, ...DEPARTMENTS.map((d) => ({ value: d, label: d }))]}/>
+        )}
+        {isOps && (
+          <button
+            type="button"
+            onClick={() => { setStatus(status === "APPROVED" ? "" : "APPROVED"); setPage(1); }}
+            className={`ml-auto rounded-full border px-4 py-2 text-xs font-bold transition-colors ${status === "APPROVED" ? "border-[#0f766e] bg-[#0f766e] text-white shadow-sm" : "border-[var(--color-line)] bg-white text-[var(--color-ink)] hover:bg-[var(--color-linen)]"}`}
+          >
+            To treat
+          </button>
+        )}
       </div>
 
       {query.isLoading ? (<div className="flex justify-center py-20">
           <Spinner className="h-8 w-8"/>
         </div>) : query.isError ? (<ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()}/>) : query.data && query.data.results.length === 0 ? (<EmptyState title="No expenses found" description={search || status ? "Try clearing the search or filter." : "Create your first expense to get started."} action={["REQUESTER", "REVIEWER"].includes(user?.role) && !search && !status ? (<Link to="/expenses/new" className="rounded-full bg-[var(--color-ink)] px-5 py-2.5 text-sm font-bold text-white hover:bg-[var(--color-ink-soft)]">
                 New expense
-              </Link>) : undefined}/>) : (<Card className="!p-0 overflow-hidden">
+              </Link>) : undefined}/>) : (<Card className={`!p-0 overflow-hidden transition-opacity ${query.isPlaceholderData ? "opacity-60" : ""}`}>
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-[var(--color-line)] text-sm">
               <thead className="bg-[var(--color-linen)]">
@@ -92,7 +112,11 @@ export function ExpensesPage() {
                       </Link>
                     </td>
                     <td className="px-4 py-3.5 text-sm font-medium text-black/70">
-                      {(expense.status === "PENDING_FINAL_APPROVAL"
+                      {(expense.status === "TREATED"
+                          ? (expense.treated_by_name ? `Treated · ${expense.treated_by_name}` : "Treated")
+                          : expense.status === "APPROVED"
+                          ? "Operations (To treat)"
+                          : expense.status === "PENDING_FINAL_APPROVAL"
                           ? expense.assigned_final_approver_name
                           : ["IN_REVIEW", "IN_FINCON_REVIEW"].includes(expense.status)
                           ? expense.assigned_reviewer_name
@@ -131,6 +155,7 @@ export function ExpensesPage() {
             Next
           </button>
         </div>)}
+      <ExpenseHistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <MonthlyScheduleModal open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
       <ClearHistoryModal open={clearOpen} onClose={() => setClearOpen(false)} />
     </div>);

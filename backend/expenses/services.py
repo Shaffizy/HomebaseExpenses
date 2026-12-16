@@ -32,11 +32,16 @@ RULES = {
         Role.FINAL_APPROVER: {ExpenseStatus.PENDING_FINAL_APPROVAL},
         Role.REVIEWER: {ExpenseStatus.IN_REVIEW},
     },
+    "treat": {
+        Role.REQUESTER: {ExpenseStatus.APPROVED},
+        Role.REVIEWER: {ExpenseStatus.APPROVED},
+    },
 }
 TARGET_STATUS = {
     "review": ExpenseStatus.SUBMITTED,
     "submit": ExpenseStatus.IN_REVIEW,
     "approve": ExpenseStatus.APPROVED,
+    "treat": ExpenseStatus.TREATED,
     "return": ExpenseStatus.RETURNED,
     "reject": ExpenseStatus.REJECTED,
 }
@@ -124,6 +129,8 @@ def transition(expense, user, action, comment=None, wht_classification=None):
         if approver is None:
             raise TransitionError("No active approver is configured.", 409)
         expense.assigned_approver = approver
+    if action == "treat" and user.department != Department.OPERATION:
+        raise TransitionError("Only active Operations staff can treat an approved expense.", 403)
     prior_status = expense.status
     is_own_fincon_wht_review = (
         action == "review"
@@ -132,13 +139,18 @@ def transition(expense, user, action, comment=None, wht_classification=None):
         and user.department == Department.FINCON
         and expense.assigned_reviewer_id == user.pk
     )
-    if action != "submit" and expense.created_by_id == user.pk and not is_own_fincon_wht_review:
+    is_ops_treatment = (
+        action == "treat"
+        and prior_status == ExpenseStatus.APPROVED
+        and user.department == Department.OPERATION
+    )
+    if action != "submit" and expense.created_by_id == user.pk and not is_own_fincon_wht_review and not is_ops_treatment:
         raise TransitionError("You cannot review or approve your own expense.", 403)
-    if action != "submit" and user.role == Role.REVIEWER and expense.assigned_reviewer_id != user.pk:
+    if action not in ("submit", "treat") and user.role == Role.REVIEWER and expense.assigned_reviewer_id != user.pk:
         raise TransitionError("Only the assigned reviewer can act.", 403)
     if action == "reject" and user.role == Role.REVIEWER and user.department == Department.FINCON:
         raise TransitionError("FinCon reviewers can only return expenses, not reject them.", 403)
-    if action != "submit" and user.role == Role.REVIEWER:
+    if action not in ("submit", "treat") and user.role == Role.REVIEWER:
         if prior_status == ExpenseStatus.IN_REVIEW and (not user.department or user.department != expense.department):
             raise TransitionError("You can only review expenses in your assigned department.", 403)
         if prior_status == ExpenseStatus.IN_FINCON_REVIEW and user.department != Department.FINCON:
@@ -217,6 +229,8 @@ def transition(expense, user, action, comment=None, wht_classification=None):
         expense.assigned_final_approver = None
         expense.final_approved_by = None
         expense.final_approved_at = None
+        expense.treated_by = None
+        expense.treated_at = None
     if action == "approve":
         if user.role == Role.APPROVER:
             signer = User.objects.select_for_update().get(pk=user.pk)
@@ -240,6 +254,10 @@ def transition(expense, user, action, comment=None, wht_classification=None):
             expense.final_approved_by = user
             expense.final_approved_at = timezone.now()
             expense.status = ExpenseStatus.APPROVED
+    if action == "treat":
+        expense.treated_by = user
+        expense.treated_at = timezone.now()
+        expense.status = ExpenseStatus.TREATED
     if action in ("return", "reject") and prior_status == ExpenseStatus.PENDING_FINAL_APPROVAL:
         expense.approved_by = None
         expense.approved_at = None
@@ -268,6 +286,8 @@ def transition(expense, user, action, comment=None, wht_classification=None):
         "assigned_final_approver",
         "final_approved_by",
         "final_approved_at",
+        "treated_by",
+        "treated_at",
     ])
     if action in REQUIRES_COMMENT and reused is None:
         stage = current_stage_record(expense)
@@ -317,6 +337,8 @@ def can_user_act(user, expense) -> bool:
     if expense.organization_id != user.organization_id:
         return False
     is_owner = expense.created_by_id == user.pk
+    if expense.status == ExpenseStatus.APPROVED and user.role in (Role.REQUESTER, Role.REVIEWER) and user.department == Department.OPERATION:
+        return True
     if user.role == Role.REVIEWER:
         if expense.assigned_reviewer_id != user.pk:
             return False
